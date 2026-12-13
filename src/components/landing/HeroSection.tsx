@@ -64,47 +64,10 @@ export const HeroSection: React.FC = () => {
   return (
     <section
       id="beranda"
-      className="relative overflow-hidden bg-gradient-to-br from-[#F7FAFF] via-[#F0F6FE] to-[#E6F0FC] pt-20 pb-8 sm:pt-24 sm:pb-10 lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-between lg:pt-24 lg:pb-8"
+      className="relative overflow-hidden bg-gradient-to-b from-[#F8FAFC] via-[#F4F7FB] to-[#EEF3FA] pt-20 pb-8 sm:pt-24 sm:pb-10 lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-between lg:pt-24 lg:pb-8"
     >
-      {/* Organic sweeping crescent mask matching the reference hero curve */}
-      <svg width="0" height="0" className="absolute" aria-hidden="true">
-        <defs>
-          <clipPath id="hero-skyline-curve" clipPathUnits="objectBoundingBox">
-            <path d="M 0.56 0 L 1 0 L 1 1 L 0.24 1 C 0.11 0.87, 0.03 0.69, 0.07 0.48 C 0.12 0.27, 0.34 0.13, 0.56 0 Z" />
-          </clipPath>
-        </defs>
-      </svg>
-
-      {/* Right-side Kota Banjar Patroman landmark photo with sweeping organic curve */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute top-0 right-0 hidden h-full w-[58%] lg:block"
-        style={{ clipPath: 'url(#hero-skyline-curve)' }}
-      >
-        <img
-          src="/images/hero-skyline.jpg"
-          alt=""
-          className="h-full w-full object-cover object-[76%_44%]"
-        />
-        {/* Gentle left-edge atmospheric blend so the curve transitions smoothly without washing out the landmark */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(95deg, rgba(240,246,254,0.88) 0%, rgba(240,246,254,0.28) 22%, rgba(240,246,254,0) 48%, rgba(15,35,66,0.06) 100%)',
-          }}
-        />
-        <div
-          className="absolute inset-x-0 bottom-0 h-28"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(230,240,252,0) 0%, rgba(230,240,252,0.72) 78%, #E6F0FC 100%)',
-          }}
-        />
-      </div>
-
       <div className="relative mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 lg:flex-1 lg:flex lg:flex-col lg:justify-between">
-        <div className="grid grid-cols-1 items-center gap-8 lg:my-auto lg:grid-cols-12 lg:gap-8">
+        <div className="grid grid-cols-1 items-center gap-8 lg:my-auto lg:grid-cols-12 lg:gap-10">
           {/* Left column */}
           <div className="lg:col-span-6 lg:pt-2">
             <motion.h1
@@ -162,15 +125,24 @@ export const HeroSection: React.FC = () => {
             </motion.div>
           </div>
 
-          {/* Mobile & tablet Kota Banjar landmark showcase (hidden on desktop where full-height curved hero shows) */}
-          <motion.div {...fadeUp(0.16)} className="lg:hidden">
-            <div className="relative overflow-hidden rounded-2xl border border-white/80 bg-white shadow-[0_16px_40px_rgba(15,35,66,0.12)]">
-              <img
-                src="/images/hero-skyline.jpg"
-                alt="Gerbang dan Tugu Kota Banjar Patroman"
-                className="aspect-[16/10] w-full object-cover object-center"
-              />
-            </div>
+          {/* Right column: Clean architectural framed photo of Gerbang Kota Banjar */}
+          <motion.div {...fadeUp(0.16)} className="lg:col-span-6">
+            <figure className="rounded-2xl border border-slate-200/90 bg-white p-2.5 shadow-[0_18px_46px_rgba(15,35,66,0.09)]">
+              <div className="overflow-hidden rounded-xl bg-slate-100">
+                <img
+                  src="/images/hero-skyline.jpg"
+                  alt="Gerbang Selamat Datang di Kota Banjar"
+                  className="aspect-[16/10] w-full object-cover object-center"
+                />
+              </div>
+              <figcaption className="flex items-center justify-between gap-2 px-1.5 pt-2.5 pb-0.5 text-xs text-slate-500">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[#0F2342]">
+                  <MapPin className="h-3.5 w-3.5 text-[#1D5FD6] shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                  <span>Gerbang Selamat Datang Kota Banjar</span>
+                </span>
+                <span className="shrink-0 text-slate-400">Jawa Barat · 4 Kecamatan</span>
+              </figcaption>
+            </figure>
           </motion.div>
         </div>
 
