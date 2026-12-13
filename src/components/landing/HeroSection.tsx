@@ -66,19 +66,19 @@ export const HeroSection: React.FC = () => {
       id="beranda"
       className="relative overflow-hidden bg-gradient-to-br from-[#F8FBFF] via-[#F2F7FD] to-[#E9F2FC] pt-20 pb-8 sm:pt-24 sm:pb-10 lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-between lg:pt-24 lg:pb-8"
     >
-      {/* Balanced circular arc mask proportioned cleanly for the right 46% of the hero */}
+      {/* Smooth rounded '<' curve mask on the right side of the hero */}
       <svg width="0" height="0" className="absolute" aria-hidden="true">
         <defs>
           <clipPath id="hero-skyline-curve" clipPathUnits="objectBoundingBox">
-            <path d="M 0.30 0 L 1 0 L 1 1 L 0.24 1 C 0.07 0.85, 0.01 0.60, 0.07 0.34 C 0.12 0.18, 0.20 0.08, 0.30 0 Z" />
+            <path d="M 0.46 0 L 1 0 L 1 1 L 0.46 1 C 0.24 0.78, 0.02 0.62, 0.02 0.50 C 0.02 0.38, 0.24 0.22, 0.46 0 Z" />
           </clipPath>
         </defs>
       </svg>
 
-      {/* Right-side HD Kota Banjar Welcome Arch with balanced proportions */}
+      {/* Right-side HD Kota Banjar Welcome Arch inside smooth rounded '<' mask */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-0 right-0 hidden h-full w-[46%] lg:block"
+        className="pointer-events-none absolute top-0 right-0 hidden h-full w-[48%] lg:block"
         style={{ clipPath: 'url(#hero-skyline-curve)' }}
       >
         <img
