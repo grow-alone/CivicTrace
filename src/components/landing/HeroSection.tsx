@@ -66,19 +66,26 @@ export const HeroSection: React.FC = () => {
       id="beranda"
       className="relative overflow-hidden bg-gradient-to-br from-[#F8FBFF] via-[#F2F7FD] to-[#E9F2FC] pt-20 pb-8 sm:pt-24 sm:pb-10 lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-between lg:pt-24 lg:pb-8"
     >
-      {/* Smooth rounded '<' curve mask on the right side of the hero */}
+      {/* Deep, lush parabolic '<' curve mask + subtle architectural echo layer */}
       <svg width="0" height="0" className="absolute" aria-hidden="true">
         <defs>
           <clipPath id="hero-skyline-curve" clipPathUnits="objectBoundingBox">
-            <path d="M 0.46 0 L 1 0 L 1 1 L 0.46 1 C 0.24 0.78, 0.02 0.62, 0.02 0.50 C 0.02 0.38, 0.24 0.22, 0.46 0 Z" />
+            <path d="M 0.56 0 L 1 0 L 1 1 L 0.56 1 C 0.28 0.90, 0.02 0.72, 0.02 0.50 C 0.02 0.28, 0.28 0.10, 0.56 0 Z" />
           </clipPath>
         </defs>
       </svg>
 
-      {/* Right-side HD Kota Banjar Welcome Arch inside smooth rounded '<' mask */}
+      {/* Subtle architectural sky-blue echo curve behind the main photo */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-0 right-0 hidden h-full w-[48%] lg:block"
+        className="pointer-events-none absolute top-0 right-0 hidden h-full w-[51.5%] bg-[#DCEAFE]/70 lg:block"
+        style={{ clipPath: 'url(#hero-skyline-curve)' }}
+      />
+
+      {/* Right-side Ultra-HD Kota Banjar Welcome Arch inside deep smooth curve */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 right-0 hidden h-full w-[50%] lg:block"
         style={{ clipPath: 'url(#hero-skyline-curve)' }}
       >
         <img
@@ -86,19 +93,19 @@ export const HeroSection: React.FC = () => {
           alt=""
           className="h-full w-full object-cover object-[54%_38%]"
         />
-        {/* Soft left & bottom feather gradients so the photo blends smoothly into hero surface */}
+        {/* Gentle edge blend keeping the HD arch crisp and vivid */}
         <div
           className="absolute inset-0"
           style={{
             background:
-              'linear-gradient(90deg, rgba(242,247,253,0.90) 0%, rgba(242,247,253,0.26) 24%, rgba(242,247,253,0.02) 52%, rgba(19,41,75,0.04) 100%)',
+              'linear-gradient(90deg, rgba(242,247,253,0.45) 0%, rgba(242,247,253,0.08) 18%, rgba(242,247,253,0) 42%, rgba(15,35,66,0.04) 100%)',
           }}
         />
         <div
-          className="absolute inset-x-0 bottom-0 h-32"
+          className="absolute inset-x-0 bottom-0 h-28"
           style={{
             background:
-              'linear-gradient(180deg, rgba(233,242,252,0) 0%, rgba(233,242,252,0.86) 80%, #E9F2FC 100%)',
+              'linear-gradient(180deg, rgba(233,242,252,0) 0%, rgba(233,242,252,0.72) 78%, #E9F2FC 100%)',
           }}
         />
       </div>
