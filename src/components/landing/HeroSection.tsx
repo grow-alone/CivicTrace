@@ -64,45 +64,8 @@ export const HeroSection: React.FC = () => {
   return (
     <section
       id="beranda"
-      className="relative overflow-hidden bg-gradient-to-br from-[#F7FAFF] via-[#F0F6FE] to-[#E6F0FC] pt-20 pb-8 sm:pt-24 sm:pb-10 lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-between lg:pt-24 lg:pb-8"
+      className="relative overflow-hidden bg-gradient-to-br from-[#F7FAFF] via-[#F2F7FD] to-[#E8F1FC] pt-20 pb-8 sm:pt-24 sm:pb-10 lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-between lg:pt-24 lg:pb-8"
     >
-      {/* Exact S-wave organic mask matching the reference Hero curve */}
-      <svg width="0" height="0" className="absolute" aria-hidden="true">
-        <defs>
-          <clipPath id="hero-swave-mask" clipPathUnits="objectBoundingBox">
-            <path d="M 0.62 0 L 1 0 L 1 1 L 0.26 1 C 0.18 0.90, 0.13 0.76, 0.10 0.58 C 0.06 0.42, 0.16 0.30, 0.32 0.22 C 0.44 0.16, 0.54 0.10, 0.62 0 Z" />
-          </clipPath>
-        </defs>
-      </svg>
-
-      {/* Right-side Kota Banjar Welcome Arch inside exact S-wave mask (desktop) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute top-0 right-0 hidden h-full w-[58%] lg:block"
-        style={{ clipPath: 'url(#hero-swave-mask)' }}
-      >
-        <img
-          src="/images/hero-skyline.jpg"
-          alt=""
-          className="h-full w-full object-cover object-[52%_36%]"
-        />
-        {/* Soft left atmospheric mist matching the reference blend */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(95deg, rgba(240,246,254,0.85) 0%, rgba(240,246,254,0.34) 22%, rgba(240,246,254,0.03) 46%, rgba(15,35,66,0.05) 100%)',
-          }}
-        />
-        <div
-          className="absolute inset-x-0 bottom-0 h-28"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(230,240,252,0) 0%, rgba(230,240,252,0.72) 78%, #E6F0FC 100%)',
-          }}
-        />
-      </div>
-
       <div className="relative mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 lg:flex-1 lg:flex lg:flex-col lg:justify-between">
         <div className="grid grid-cols-1 items-center gap-8 lg:my-auto lg:grid-cols-12 lg:gap-8">
           {/* Left column */}
@@ -162,13 +125,16 @@ export const HeroSection: React.FC = () => {
             </motion.div>
           </div>
 
-          {/* Mobile & tablet photo fallback */}
-          <motion.div {...fadeUp(0.16)} className="lg:hidden">
-            <div className="overflow-hidden rounded-2xl border border-white/80 bg-white shadow-[0_14px_36px_rgba(15,35,66,0.12)]">
+          {/* Right column: Crisp circular showcase of Gerbang Kota Banjar (HD 1800px displayed at >3x density) */}
+          <motion.div
+            {...fadeUp(0.16)}
+            className="flex justify-center lg:col-span-6 lg:justify-end"
+          >
+            <div className="relative h-[280px] w-[280px] sm:h-[360px] sm:w-[360px] lg:h-[430px] lg:w-[430px] shrink-0 overflow-hidden rounded-full border-[6px] border-white bg-slate-100 shadow-[0_24px_60px_rgba(15,35,66,0.14)] ring-1 ring-slate-200/80">
               <img
                 src="/images/hero-skyline.jpg"
                 alt="Gerbang Selamat Datang di Kota Banjar"
-                className="aspect-[16/10] w-full object-cover object-center"
+                className="h-full w-full object-cover object-[54%_38%]"
               />
             </div>
           </motion.div>
