@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight, Clock } from 'lucide-react';
+import { ArrowRight, Clock, MapPin } from 'lucide-react';
 import { BanjarTileMap } from '../BanjarTileMap';
 import { BeforeAfterSlider } from '../BeforeAfterSlider';
 import { useCivic } from '../../context/CivicContext';
@@ -24,8 +24,21 @@ export const FeaturesSection: React.FC = () => {
   const primaryItemId = items[0]?.id ?? 'infra-jembatan-banjar';
 
   return (
-    <section id="fitur" className="bg-white py-20">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <section id="fitur" className="relative overflow-hidden bg-white py-20">
+      {/* Subtle organic light-blue wave accent on the right edge matching the reference */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 320 420"
+        fill="none"
+        className="pointer-events-none absolute top-10 right-0 hidden h-[360px] w-auto lg:block"
+      >
+        <path
+          d="M320 0C220 35 160 120 140 220C122 310 185 385 320 420V0Z"
+          fill="#EFF6FF"
+        />
+      </svg>
+
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl">
           <div className="inline-flex items-center gap-2.5">
             <span className="h-0.5 w-7 rounded-full bg-[#2563EB]" aria-hidden="true" />
@@ -39,26 +52,32 @@ export const FeaturesSection: React.FC = () => {
             untuk Memahami Infrastruktur
           </h2>
           <p className="mt-3 text-[15px] leading-relaxed text-[#475569]">
-            Satu platform terpadu untuk memetakan kondisi, menelusuri riwayat, membandingkan
-            bukti visual, dan mendeteksi pola kerusakan berulang.
+            CivicTrace menyediakan berbagai fitur untuk memantau, menganalisis, dan
+            memahami kondisi infrastruktur publik.
           </p>
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {/* Card 1: Peta Infrastruktur */}
-          <article className="flex flex-col rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_8px_30px_rgba(15,35,66,0.05)] transition-shadow hover:shadow-[0_14px_36px_rgba(15,35,66,0.09)]">
-            <div className="overflow-hidden rounded-xl border border-slate-100">
+          <article className="flex flex-col rounded-2xl border border-slate-200/75 bg-white p-5 shadow-[0_6px_24px_rgba(15,35,66,0.05)] transition-shadow hover:shadow-[0_14px_34px_rgba(15,35,66,0.09)]">
+            <div className="relative overflow-hidden rounded-xl border border-slate-100">
               <BanjarTileMap
                 items={items.slice(0, 5)}
                 zoom={12}
                 interactive={false}
                 className="aspect-[16/10] w-full rounded-xl"
               />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2.5 left-2.5 z-[400] flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#1E56A0] shadow-sm ring-1 ring-slate-200/70"
+              >
+                <MapPin className="h-4 w-4" strokeWidth={2} />
+              </span>
             </div>
 
             <h3 className="mt-4 text-base font-bold text-[#112240]">Peta Infrastruktur</h3>
             <p className="mt-1.5 flex-1 text-sm leading-relaxed text-[#64748B]">
-              Pantau sebaran kondisi jalan, jembatan, dan drainase pada peta interaktif.
+              Jelajahi lokasi infrastruktur publik melalui peta interaktif.
             </p>
 
             <button
@@ -72,9 +91,9 @@ export const FeaturesSection: React.FC = () => {
           </article>
 
           {/* Card 2: Riwayat Infrastruktur */}
-          <article className="flex flex-col rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_8px_30px_rgba(15,35,66,0.05)] transition-shadow hover:shadow-[0_14px_36px_rgba(15,35,66,0.09)]">
+          <article className="flex flex-col rounded-2xl border border-slate-200/75 bg-white p-5 shadow-[0_6px_24px_rgba(15,35,66,0.05)] transition-shadow hover:shadow-[0_14px_34px_rgba(15,35,66,0.09)]">
             <div className="flex aspect-[16/10] w-full items-center justify-center gap-4 rounded-xl border border-slate-100 bg-[#F8FAFC] px-4">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#EFF6FF] text-[#2563EB]">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EFF6FF] text-[#1E56A0]">
                 <Clock className="h-5 w-5" strokeWidth={1.85} aria-hidden="true" />
               </span>
               <ol className="relative space-y-2.5 border-l border-slate-200 pl-3.5">
@@ -95,7 +114,7 @@ export const FeaturesSection: React.FC = () => {
 
             <h3 className="mt-4 text-base font-bold text-[#112240]">Riwayat Infrastruktur</h3>
             <p className="mt-1.5 flex-1 text-sm leading-relaxed text-[#64748B]">
-              Telusuri linimasa inspeksi, kerusakan, dan perbaikan pada lokasi yang sama.
+              Lihat riwayat inspeksi, kerusakan, dan perbaikan.
             </p>
 
             <button
@@ -109,7 +128,7 @@ export const FeaturesSection: React.FC = () => {
           </article>
 
           {/* Card 3: Perbandingan Bukti */}
-          <article className="flex flex-col rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_8px_30px_rgba(15,35,66,0.05)] transition-shadow hover:shadow-[0_14px_36px_rgba(15,35,66,0.09)]">
+          <article className="flex flex-col rounded-2xl border border-slate-200/75 bg-white p-5 shadow-[0_6px_24px_rgba(15,35,66,0.05)] transition-shadow hover:shadow-[0_14px_34px_rgba(15,35,66,0.09)]">
             <BeforeAfterSlider
               beforeImage="/images/bridge-before.jpg"
               afterImage="/images/bridge-after.jpg"
@@ -121,7 +140,7 @@ export const FeaturesSection: React.FC = () => {
 
             <h3 className="mt-4 text-base font-bold text-[#112240]">Perbandingan Bukti</h3>
             <p className="mt-1.5 flex-1 text-sm leading-relaxed text-[#64748B]">
-              Geser pembanding foto sebelum dan sesudah perbaikan secara langsung.
+              Bandingkan kondisi infrastruktur melalui dokumentasi visual.
             </p>
 
             <button
@@ -135,7 +154,7 @@ export const FeaturesSection: React.FC = () => {
           </article>
 
           {/* Card 4: Deteksi Masalah Berulang */}
-          <article className="flex flex-col rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_8px_30px_rgba(15,35,66,0.05)] transition-shadow hover:shadow-[0_14px_36px_rgba(15,35,66,0.09)]">
+          <article className="flex flex-col rounded-2xl border border-slate-200/75 bg-white p-5 shadow-[0_6px_24px_rgba(15,35,66,0.05)] transition-shadow hover:shadow-[0_14px_34px_rgba(15,35,66,0.09)]">
             <div
               className="relative flex aspect-[16/10] w-full flex-col justify-end rounded-xl border border-slate-100 bg-[#F8FAFC] px-4 pt-4 pb-3"
               role="img"
@@ -204,7 +223,7 @@ export const FeaturesSection: React.FC = () => {
               Deteksi Masalah Berulang
             </h3>
             <p className="mt-1.5 flex-1 text-sm leading-relaxed text-[#64748B]">
-              Kenali lokasi dengan frekuensi kerusakan tinggi untuk prioritas penanganan.
+              Identifikasi masalah berulang berdasarkan data historis.
             </p>
 
             <button

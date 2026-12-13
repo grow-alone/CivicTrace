@@ -36,7 +36,7 @@ const FAQ_ITEMS = [
 ] as const;
 
 export const AboutAndFaqSection: React.FC = () => {
-  const [openFaqId, setOpenFaqId] = useState<string>(FAQ_ITEMS[0].id);
+  const [openFaqId, setOpenFaqId] = useState<string>('');
   const prefersReducedMotion = useReducedMotion();
 
   const toggleFaq = (id: string) => {
@@ -65,55 +65,58 @@ export const AboutAndFaqSection: React.FC = () => {
               </p>
             </div>
 
-            {/* Subtle light-blue architectural skyline + ? graphic */}
+            {/* Refined architectural skyline + speech bubbles matching reference FAQ */}
             <div className="mt-8">
               <svg
-                viewBox="0 0 360 165"
+                viewBox="0 0 380 175"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
                 role="img"
-                aria-label="Ilustrasi siluet kota dan tanda tanya"
-                className="h-auto w-full max-w-[340px]"
+                aria-label="Ilustrasi siluet kota dan dialog bantuan"
+                className="h-auto w-full max-w-[360px]"
               >
-                <path d="M12 146H348" stroke="#DBEAFE" strokeWidth="2" strokeLinecap="round" />
+                <defs>
+                  <linearGradient id="faqSkyFade" x1="190" y1="20" x2="190" y2="165" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#EFF6FF" />
+                    <stop offset="100%" stopColor="#DBEAFE" stopOpacity="0.35" />
+                  </linearGradient>
+                  <linearGradient id="faqSkylineGrad" x1="190" y1="70" x2="190" y2="162" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#94A3B8" stopOpacity="0.32" />
+                    <stop offset="100%" stopColor="#1E3A5F" stopOpacity="0.22" />
+                  </linearGradient>
+                </defs>
 
-                {/* Left skyline */}
-                <rect x="26" y="98" width="34" height="48" rx="3" fill="#EFF6FF" stroke="#BFDBFE" />
-                <rect x="68" y="68" width="44" height="78" rx="3" fill="#DBEAFE" />
-                <rect x="78" y="80" width="8" height="8" rx="1" fill="#FFFFFF" />
-                <rect x="94" y="80" width="8" height="8" rx="1" fill="#FFFFFF" />
-                <rect x="78" y="96" width="8" height="8" rx="1" fill="#FFFFFF" />
-                <rect x="94" y="96" width="8" height="8" rx="1" fill="#FFFFFF" />
-                <rect x="78" y="112" width="8" height="8" rx="1" fill="#FFFFFF" />
-                <rect x="94" y="112" width="8" height="8" rx="1" fill="#FFFFFF" />
+                {/* Soft horizon aura */}
+                <ellipse cx="190" cy="156" rx="172" ry="18" fill="url(#faqSkyFade)" />
 
-                {/* Bridge span */}
+                {/* Layered architectural city skyline */}
                 <path
-                  d="M120 146V122H240V146"
-                  stroke="#93C5FD"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
+                  d="M16 158V130H42V112H62V158H72V96H96V158H106V116H126V158H136V82H158V158H166V104H186V158H198V74H212V62H216V74H224V158H236V98H264V158H274V88H298V158H308V114H332V158H342V128H364V158H16Z"
+                  fill="url(#faqSkylineGrad)"
                 />
-                <path d="M132 146C142 128 160 128 170 146" stroke="#93C5FD" strokeWidth="2" />
-                <path d="M190 146C200 128 218 128 228 146" stroke="#93C5FD" strokeWidth="2" />
+                {/* Crisp baseline */}
+                <path d="M12 158H368" stroke="#CBD5E1" strokeWidth="1.5" strokeLinecap="round" />
 
-                {/* Right skyline */}
-                <rect x="248" y="76" width="42" height="70" rx="3" fill="#DBEAFE" />
-                <rect x="258" y="88" width="8" height="8" rx="1" fill="#FFFFFF" />
-                <rect x="272" y="88" width="8" height="8" rx="1" fill="#FFFFFF" />
-                <rect x="258" y="104" width="8" height="8" rx="1" fill="#FFFFFF" />
-                <rect x="272" y="104" width="8" height="8" rx="1" fill="#FFFFFF" />
-                <rect x="298" y="104" width="34" height="42" rx="3" fill="#EFF6FF" stroke="#BFDBFE" />
+                {/* Primary Blue '?' Speech Bubble */}
+                <g>
+                  <rect x="82" y="34" width="66" height="54" rx="10" fill="#2563EB" />
+                  <path d="M98 88L92 100L110 88H98Z" fill="#2563EB" />
+                  <path
+                    d="M107.5 53C107.5 48.3 110.9 45 115.6 45C120.2 45 123.5 48 123.5 52.1C123.5 55.2 121.7 57.1 118.8 58.8C116.7 60 115.7 61.1 115.7 63.5V64.5"
+                    stroke="#FFFFFF"
+                    strokeWidth="3.4"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="115.7" cy="72" r="2.3" fill="#FFFFFF" />
+                </g>
 
-                {/* Question mark badge */}
-                <circle cx="180" cy="58" r="30" fill="#EFF6FF" stroke="#93C5FD" strokeWidth="2" />
-                <path
-                  d="M171.5 51C171.5 46 175.2 42.5 180.2 42.5C185.1 42.5 188.6 45.7 188.6 50.1C188.6 53.4 186.7 55.5 183.7 57.3C181.4 58.6 180.3 59.8 180.3 62.4V63.6"
-                  stroke="#2563EB"
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                />
-                <circle cx="180.3" cy="71" r="2.2" fill="#2563EB" />
+                {/* Secondary Light-Blue Chat Bubble */}
+                <g>
+                  <rect x="162" y="56" width="76" height="48" rx="10" fill="#93C5FD" />
+                  <path d="M222 104L230 114L210 104H222Z" fill="#93C5FD" />
+                  <rect x="176" y="70" width="48" height="5" rx="2.5" fill="#FFFFFF" />
+                  <rect x="176" y="81" width="34" height="5" rx="2.5" fill="#FFFFFF" fillOpacity="0.88" />
+                </g>
               </svg>
             </div>
           </div>

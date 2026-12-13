@@ -59,7 +59,7 @@ export const MapExplorerSection: React.FC = () => {
   return (
     <section
       id="jelajahi-peta"
-      className="bg-gradient-to-br from-[#F2F7FD] to-[#EBF3FC] py-20"
+      className="relative overflow-hidden bg-gradient-to-br from-[#EFF5FD] via-[#EBF3FC] to-[#E3EEFB] py-20"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
@@ -124,58 +124,61 @@ export const MapExplorerSection: React.FC = () => {
             </div>
           </div>
 
-          {/* Right column: Crisp architectural map frame */}
+          {/* Right column: Crisp white-bezel interactive map frame */}
           <div className="lg:col-span-7">
-            <div className="relative z-0 isolate overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_14px_38px_rgba(15,35,66,0.10)]">
-              <BanjarTileMap
-                items={filteredItems}
-                selectedId={activeItem?.id}
-                onSelect={handleSelectItem}
-                zoom={13}
-                interactive
-                showZoomControls
-                className="h-[300px] sm:h-[360px] lg:h-[400px] w-full"
-              />
+            <div className="rounded-[20px] bg-white p-1.5 shadow-[0_18px_46px_rgba(15,35,66,0.11)] ring-1 ring-slate-200/75">
+              <div className="relative z-0 isolate overflow-hidden rounded-[15px]">
+                <BanjarTileMap
+                  items={filteredItems}
+                  selectedId={activeItem?.id}
+                  onSelect={handleSelectItem}
+                  zoom={13}
+                  interactive
+                  showZoomControls
+                  className="h-[300px] sm:h-[360px] lg:h-[395px] w-full"
+                />
 
-              {/* Compact location card (below map on narrow mobile, floating overlay on sm+) */}
-              {activeItem && (
-                <div className="border-t border-slate-100 bg-white sm:border-t-0 sm:bg-transparent sm:absolute sm:right-3.5 sm:bottom-3.5 sm:z-[500] sm:w-[268px]">
-                  <div className="flex items-center gap-3 p-3 sm:rounded-xl sm:border sm:border-slate-200/80 sm:bg-white/98 sm:shadow-[0_10px_28px_rgba(15,35,66,0.14)]">
-                    {activeItem.thumbnailUrl ? (
-                      <img
-                        src={activeItem.thumbnailUrl}
-                        alt={`Foto kondisi ${activeItem.name}`}
-                        className="h-14 w-16 shrink-0 rounded-lg object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-14 w-16 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[10px] font-medium text-slate-500">
-                        Tanpa foto
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-sm font-bold text-[#112240]">
-                        {activeItem.name}
-                      </h3>
-                      <span className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#475569]">
-                        <span
-                          className={`h-2 w-2 rounded-full ${activeStyle.dot}`}
-                          aria-hidden="true"
+                {/* Compact location card (below map on narrow mobile, floating overlay on sm+) */}
+                {activeItem && (
+                  <div className="border-t border-slate-100 bg-white sm:border-t-0 sm:bg-transparent sm:absolute sm:right-3.5 sm:bottom-3.5 sm:z-[500] sm:w-[272px]">
+                    <div className="flex items-center gap-3 p-3 sm:rounded-xl sm:border sm:border-slate-200/80 sm:bg-white/98 sm:shadow-[0_10px_28px_rgba(15,35,66,0.14)]">
+                      {activeItem.thumbnailUrl ? (
+                        <img
+                          src={activeItem.thumbnailUrl}
+                          alt={`Foto kondisi ${activeItem.name}`}
+                          className="h-14 w-16 shrink-0 rounded-lg object-cover"
                         />
-                        {activeItem.condition}
-                      </span>
-                      <div className="mt-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openInfraDetail(activeItem.id)}
-                          className="text-xs font-semibold text-[#2563EB] transition-colors hover:text-[#112240]"
-                        >
-                          Lihat Detail
-                        </button>
+                      ) : (
+                        <div className="flex h-14 w-16 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[10px] font-medium text-slate-500">
+                          Tanpa foto
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate text-sm font-bold text-[#112240]">
+                          {activeItem.name}
+                        </h3>
+                        <span className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#475569]">
+                          <span
+                            className={`h-2 w-2 rounded-full ${activeStyle.dot}`}
+                            aria-hidden="true"
+                          />
+                          {activeItem.condition}
+                        </span>
+                        <div className="mt-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openInfraDetail(activeItem.id)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] transition-colors hover:text-[#112240]"
+                          >
+                            <span>Lihat Detail</span>
+                            <ArrowRight className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
