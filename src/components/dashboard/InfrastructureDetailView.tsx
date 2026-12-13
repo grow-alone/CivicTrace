@@ -818,6 +818,8 @@ export const InfrastructureDetailView: React.FC = () => {
                         beforeLabel="Sebelum"
                         afterLabel="Sesudah"
                         resolutionStatus={item.resolutionStatus}
+                        enableInspect
+                        inspectTitle={item.name}
                         className="aspect-[16/10] w-full"
                       />
                     ) : (

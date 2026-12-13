@@ -1,5 +1,14 @@
-import React, { useCallback, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ImageOff } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  ChevronLeft,
+  ChevronRight,
+  ImageOff,
+  RotateCcw,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import type { ResolutionStatus } from '../types/civic';
 import { cn } from '../utils/cn';
 
@@ -11,7 +20,11 @@ export interface BeforeAfterSliderProps {
   resolutionStatus?: ResolutionStatus;
   className?: string;
   compact?: boolean;
+  enableInspect?: boolean;
+  inspectTitle?: string;
 }
+
+type InspectMode = 'compare' | 'before' | 'after';
 
 const OVERLAY_STATUS_META: Record<
   ResolutionStatus,
@@ -46,10 +59,22 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
   resolutionStatus,
   className,
   compact = false,
+  enableInspect = false,
+  inspectTitle,
 }) => {
   const [position, setPosition] = useState<number>(50);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  // Fullscreen inspection modal state
+  const [isInspectOpen, setIsInspectOpen] = useState<boolean>(false);
+  const [inspectMode, setInspectMode] = useState<InspectMode>('compare');
+  const [inspectSplit, setInspectSplit] = useState<number>(50);
+  const [zoom, setZoom] = useState<number>(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState<boolean>(false);
+  const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   const hasBeforeImage = Boolean(beforeImage && beforeImage.trim().length > 0);
   const hasAfterImage = Boolean(afterImage && afterImage.trim().length > 0);
@@ -57,6 +82,94 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
     hasAfterImage && (!resolutionStatus || resolutionStatus === 'Selesai')
   );
   const overlayMeta = OVERLAY_STATUS_META[resolutionStatus ?? 'Selesai'];
+
+  const resetView = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const clampZoom = useCallback((next: number) => {
+    const clamped = Math.max(1, Math.min(4, Math.round(next * 100) / 100));
+    if (clamped <= 1) {
+      setPan({ x: 0, y: 0 });
+    }
+    return clamped;
+  }, []);
+
+  const handleOpenInspect = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    setInspectSplit(position);
+    setInspectMode(showAfterPhoto ? 'compare' : 'before');
+    resetView();
+    setIsInspectOpen(true);
+  };
+
+  useEffect(() => {
+    if (!isInspectOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsInspectOpen(false);
+      } else if (e.key === '+' || e.key === '=') {
+        setZoom((z) => clampZoom(z + 0.5));
+      } else if (e.key === '-') {
+        setZoom((z) => clampZoom(z - 0.5));
+      } else if (e.key === '0') {
+        resetView();
+      }
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isInspectOpen, clampZoom, resetView]);
+
+  const handleStageWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const delta = event.deltaY < 0 ? 0.25 : -0.25;
+    setZoom((z) => clampZoom(z + delta));
+  };
+
+  const handleStagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (zoom <= 1) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setIsPanning(true);
+    panStartRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      panX: pan.x,
+      panY: pan.y,
+    };
+  };
+
+  const handleStagePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPanning || !panStartRef.current) return;
+    const dx = event.clientX - panStartRef.current.x;
+    const dy = event.clientY - panStartRef.current.y;
+    setPan({
+      x: panStartRef.current.panX + dx,
+      y: panStartRef.current.panY + dy,
+    });
+  };
+
+  const handleStagePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPanning) return;
+    setIsPanning(false);
+    panStartRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handleStageDoubleClick = () => {
+    if (zoom > 1) {
+      resetView();
+    } else {
+      setZoom(2);
+    }
+  };
 
   const updatePositionFromClientX = useCallback((clientX: number) => {
     const el = containerRef.current;
@@ -102,6 +215,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
   };
 
   return (
+    <>
     <div
       ref={containerRef}
       onPointerDown={handlePointerDown}
@@ -224,7 +338,233 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
         aria-valuetext={`${Math.round(position)} persen ${beforeLabel}`}
         className="absolute inset-0 z-30 h-full w-full opacity-0 cursor-ew-resize focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD6] appearance-none bg-transparent [&::-webkit-slider-thumb]:appearance-none [&::-moz-range-thumb]:appearance-none"
       />
+
+      {/* Zoom / Inspect trigger button */}
+      {enableInspect && hasBeforeImage && (
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={handleOpenInspect}
+          aria-label="Perbesar dan inspeksi foto bukti visual"
+          className="absolute bottom-3 right-3 z-40 inline-flex items-center gap-1.5 rounded-lg bg-[#0E2642]/88 px-2.5 py-1.5 text-xs font-semibold text-white shadow-md ring-1 ring-white/20 transition-colors hover:bg-[#0E2642] cursor-pointer"
+        >
+          <ZoomIn className="h-3.5 w-3.5" />
+          <span>Perbesar</span>
+        </button>
+      )}
     </div>
+
+    {isInspectOpen &&
+      typeof document !== 'undefined' &&
+      createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Inspeksi Bukti Visual"
+          className="fixed inset-0 z-[100] flex flex-col bg-[#091322]/96 text-white select-none"
+        >
+          {/* Top toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#0D1B30] px-4 py-3 sm:px-6">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-white truncate">
+                {inspectTitle ? `Inspeksi Visual · ${inspectTitle}` : 'Inspeksi Bukti Visual'}
+              </p>
+              <p className="text-[11px] text-slate-400">
+                Scroll atau klik + / - untuk zoom, seret foto saat diperbesar, tekan Esc untuk tutup.
+              </p>
+            </div>
+
+            {/* Mode tabs */}
+            <div className="flex items-center gap-1 rounded-lg bg-white/8 p-1">
+              {showAfterPhoto && (
+                <button
+                  type="button"
+                  onClick={() => setInspectMode('compare')}
+                  className={cn(
+                    'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                    inspectMode === 'compare'
+                      ? 'bg-[#1D5FD6] text-white'
+                      : 'text-slate-300 hover:text-white'
+                  )}
+                >
+                  Bandingkan
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setInspectMode('before')}
+                className={cn(
+                  'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                  inspectMode === 'before'
+                    ? 'bg-[#1D5FD6] text-white'
+                    : 'text-slate-300 hover:text-white'
+                )}
+              >
+                {beforeLabel}
+              </button>
+              {showAfterPhoto && (
+                <button
+                  type="button"
+                  onClick={() => setInspectMode('after')}
+                  className={cn(
+                    'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                    inspectMode === 'after'
+                      ? 'bg-[#1D5FD6] text-white'
+                      : 'text-slate-300 hover:text-white'
+                  )}
+                >
+                  {afterLabel}
+                </button>
+              )}
+            </div>
+
+            {/* Zoom & Close controls */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setZoom((z) => clampZoom(z - 0.5))}
+                disabled={zoom <= 1}
+                aria-label="Perkecil"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white transition-colors hover:bg-white/15 disabled:opacity-35"
+              >
+                <ZoomOut className="h-4 w-4" />
+              </button>
+              <span className="min-w-[52px] text-center text-xs font-mono font-semibold tabular-nums text-slate-200">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setZoom((z) => clampZoom(z + 0.5))}
+                disabled={zoom >= 4}
+                aria-label="Perbesar"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white transition-colors hover:bg-white/15 disabled:opacity-35"
+              >
+                <ZoomIn className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={resetView}
+                disabled={zoom === 1 && pan.x === 0 && pan.y === 0}
+                aria-label="Reset zoom"
+                title="Reset posisi & zoom"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/15 disabled:opacity-35"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Reset</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsInspectOpen(false)}
+                aria-label="Tutup inspeksi"
+                className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/12 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/22"
+              >
+                <X className="h-4 w-4" />
+                <span>Tutup</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Inspection stage */}
+          <div
+            ref={stageRef}
+            onWheel={handleStageWheel}
+            onPointerDown={handleStagePointerDown}
+            onPointerMove={handleStagePointerMove}
+            onPointerUp={handleStagePointerUp}
+            onPointerCancel={handleStagePointerUp}
+            onDoubleClick={handleStageDoubleClick}
+            className={cn(
+              'relative flex-1 overflow-hidden flex items-center justify-center p-4 sm:p-6 touch-none',
+              zoom > 1 ? (isPanning ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'
+            )}
+          >
+            <div
+              className="relative w-full max-w-5xl aspect-[16/10] max-h-full overflow-hidden rounded-xl border border-white/15 bg-[#111827] shadow-2xl"
+              style={{
+                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+                transformOrigin: 'center center',
+                transition: isPanning ? 'none' : 'transform 140ms ease-out',
+              }}
+            >
+              {inspectMode === 'before' && (
+                <img
+                  src={beforeImage}
+                  alt={beforeLabel}
+                  draggable={false}
+                  className="h-full w-full object-contain bg-[#0B1220] pointer-events-none"
+                />
+              )}
+
+              {inspectMode === 'after' && showAfterPhoto && (
+                <img
+                  src={afterImage}
+                  alt={afterLabel}
+                  draggable={false}
+                  className="h-full w-full object-contain bg-[#0B1220] pointer-events-none"
+                />
+              )}
+
+              {inspectMode === 'compare' && showAfterPhoto && (
+                <>
+                  <img
+                    src={afterImage}
+                    alt={afterLabel}
+                    draggable={false}
+                    className="absolute inset-0 h-full w-full object-cover pointer-events-none"
+                  />
+                  <div
+                    className="absolute inset-0 overflow-hidden pointer-events-none"
+                    style={{ clipPath: `inset(0 ${100 - inspectSplit}% 0 0)` }}
+                  >
+                    <img
+                      src={beforeImage}
+                      alt={beforeLabel}
+                      draggable={false}
+                      className="h-full w-full object-cover pointer-events-none"
+                    />
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_8px_rgba(0,0,0,0.6)]"
+                    style={{ left: `${inspectSplit}%` }}
+                  />
+                  <span className="pointer-events-none absolute top-3 left-3 z-10 rounded-md bg-[#0E2642]/85 px-2.5 py-1 text-xs font-semibold text-white">
+                    {beforeLabel}
+                  </span>
+                  <span className="pointer-events-none absolute top-3 right-3 z-10 rounded-md bg-[#0E2642]/85 px-2.5 py-1 text-xs font-semibold text-white">
+                    {afterLabel}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom compare slider bar when in compare mode */}
+          {inspectMode === 'compare' && showAfterPhoto && (
+            <div className="border-t border-white/10 bg-[#0D1B30] px-4 py-3 sm:px-6">
+              <div className="mx-auto flex max-w-2xl items-center gap-4">
+                <span className="text-xs font-semibold text-slate-300 shrink-0">
+                  {beforeLabel}
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(inspectSplit)}
+                  onChange={(e) => setInspectSplit(Number(e.target.value))}
+                  aria-label="Geser batas perbandingan sebelum dan sesudah"
+                  className="h-1.5 flex-1 cursor-ew-resize accent-[#3B82F6]"
+                />
+                <span className="text-xs font-semibold text-slate-300 shrink-0">
+                  {afterLabel}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>,
+        document.body
+      )}
+    </>
   );
 };
 

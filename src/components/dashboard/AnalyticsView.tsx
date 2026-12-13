@@ -34,11 +34,20 @@ import type {
   IncidentEvent,
   InfraCategory,
   InfrastructureItem,
+  ResolutionStatus,
 } from '../../types/civic';
 
 type AnalyticsTab = 'overview' | 'recurring' | 'frequency';
 type TimeRange = '6m' | '1y' | 'all';
-type RecurringFilter = 'active' | 'all';
+type RecurringFilter = 'all' | ResolutionStatus;
+
+const RECURRING_STATUS_TABS: { id: RecurringFilter; label: string }[] = [
+  { id: 'all', label: 'Semua' },
+  { id: 'Dilaporkan', label: 'Dilaporkan' },
+  { id: 'Diverifikasi', label: 'Diverifikasi' },
+  { id: 'Dalam Penanganan', label: 'Dalam Penanganan' },
+  { id: 'Selesai', label: 'Selesai' },
+];
 
 const ALL_CATEGORIES: InfraCategory[] = [
   'Jalan',
@@ -96,7 +105,7 @@ export function AnalyticsView() {
   const { items, openInfraDetail } = useCivic();
   const [activeSubTab, setActiveSubTab] = useState<AnalyticsTab>('overview');
   const [timeRange, setTimeRange] = useState<TimeRange>('all');
-  const [recurringFilter, setRecurringFilter] = useState<RecurringFilter>('active');
+  const [recurringFilter, setRecurringFilter] = useState<RecurringFilter>('all');
 
   // Collect all distinct active months (YYYY-MM) present in recorded incidents
   // so 6m / 1y windows always show the last N active months even when a new demo report
@@ -188,20 +197,31 @@ export function AnalyticsView() {
     [items]
   );
 
-  const allRecurringCount = useMemo(
-    () => items.filter(isRecurringLocation).length,
+  const allRecurringItems = useMemo(
+    () => items.filter(isRecurringLocation),
     [items]
   );
 
-  // Recurring locations ranked table (filtered by Aktif vs Semua Riwayat)
-  const recurringItems: { item: InfrastructureItem; damageCount: number }[] = useMemo(() => {
-    const predicate =
-      recurringFilter === 'active'
-        ? isActiveRecurringLocation
-        : isRecurringLocation;
+  const recurringStatusCounts = useMemo<Record<RecurringFilter, number>>(() => {
+    const counts: Record<RecurringFilter, number> = {
+      all: allRecurringItems.length,
+      Dilaporkan: 0,
+      Diverifikasi: 0,
+      'Dalam Penanganan': 0,
+      Selesai: 0,
+    };
+    for (const item of allRecurringItems) {
+      counts[item.resolutionStatus] += 1;
+    }
+    return counts;
+  }, [allRecurringItems]);
 
-    return items
-      .filter(predicate)
+  // Recurring locations ranked table (filtered by specific resolution status or Semua)
+  const recurringItems: { item: InfrastructureItem; damageCount: number }[] = useMemo(() => {
+    return allRecurringItems
+      .filter((item) =>
+        recurringFilter === 'all' ? true : item.resolutionStatus === recurringFilter
+      )
       .map((item) => ({
         item,
         damageCount: getDamageIncidentCount(item),
@@ -211,7 +231,7 @@ export function AnalyticsView() {
           b.damageCount - a.damageCount ||
           b.item.lastUpdated.localeCompare(a.item.lastUpdated)
       );
-  }, [items, recurringFilter]);
+  }, [allRecurringItems, recurringFilter]);
 
   // Damage frequency BarChart: Total Incidents vs Resolved Incidents per category
   const frequencyBarData = useMemo(() => {
@@ -547,15 +567,18 @@ export function AnalyticsView() {
                 Aturan deteksi: lokasi sama dengan minimal 2 catatan kerusakan
               </p>
               <p className="mt-0.5 text-slate-600">
-                Mode <span className="font-medium text-[#0E2642]">Aktif</span> menampilkan titik berulang yang belum selesai ditangani. Mode{' '}
-                <span className="font-medium text-[#0E2642]">Semua Riwayat</span> mencakup seluruh lokasi yang pernah tercatat rusak minimal 2 kali.
+                Gunakan tab status di bawah untuk memisahkan lokasi berulang yang masih{' '}
+                <span className="font-medium text-[#0E2642]">Dilaporkan</span>,{' '}
+                <span className="font-medium text-[#0E2642]">Diverifikasi</span>,{' '}
+                <span className="font-medium text-[#0E2642]">Dalam Penanganan</span>, atau sudah{' '}
+                <span className="font-medium text-[#0E2642]">Selesai</span>.
               </p>
             </div>
           </div>
 
           {/* Ranked Table */}
           <div className="rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(14,38,66,0.04)] overflow-hidden">
-            <div className="border-b border-slate-200 px-5 py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="border-b border-slate-200 px-5 py-4 space-y-3">
               <div>
                 <h2 className="text-base font-semibold text-[#0E2642]">
                   Daftar Lokasi Kerusakan Berulang
@@ -565,45 +588,48 @@ export function AnalyticsView() {
                 </p>
               </div>
 
-              {/* Aktif / Semua Riwayat Toggle */}
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1 self-start sm:self-auto">
-                <button
-                  type="button"
-                  onClick={() => setRecurringFilter('active')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    recurringFilter === 'active'
-                      ? 'bg-white text-[#0E2642] shadow-xs border border-slate-200/80'
-                      : 'text-slate-600 hover:text-[#0E2642]'
-                  }`}
-                >
-                  Aktif
-                  <span className="text-slate-500 tabular-nums">
-                    ({activeRecurringCount})
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRecurringFilter('all')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    recurringFilter === 'all'
-                      ? 'bg-white text-[#0E2642] shadow-xs border border-slate-200/80'
-                      : 'text-slate-600 hover:text-[#0E2642]'
-                  }`}
-                >
-                  Semua Riwayat
-                  <span className="text-slate-500 tabular-nums">
-                    ({allRecurringCount})
-                  </span>
-                </button>
+              {/* Status Filter Tabs (Separated by Status) */}
+              <div
+                className="flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-slate-50 p-1 w-fit max-w-full"
+                role="tablist"
+                aria-label="Filter status lokasi berulang"
+              >
+                {RECURRING_STATUS_TABS.map((tab) => {
+                  const isActive = recurringFilter === tab.id;
+                  const count = recurringStatusCounts[tab.id];
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setRecurringFilter(tab.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        isActive
+                          ? 'bg-white text-[#0E2642] shadow-xs border border-slate-200/80'
+                          : 'text-slate-600 hover:text-[#0E2642]'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span
+                        className={`tabular-nums ${
+                          isActive ? 'text-[#1D5FD6]' : 'text-slate-400'
+                        }`}
+                      >
+                        ({count})
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             {recurringItems.length === 0 ? (
               <div className="px-6 py-12 text-center">
                 <p className="text-sm font-medium text-slate-600">
-                  {recurringFilter === 'active'
-                    ? 'Tidak ada lokasi kerusakan berulang yang berstatus aktif saat ini.'
-                    : 'Tidak ada lokasi yang memenuhi kriteria kerusakan berulang.'}
+                  {recurringFilter === 'all'
+                    ? 'Tidak ada lokasi yang memenuhi kriteria kerusakan berulang.'
+                    : `Belum ada lokasi kerusakan berulang dengan status "${recurringFilter}".`}
                 </p>
               </div>
             ) : (
