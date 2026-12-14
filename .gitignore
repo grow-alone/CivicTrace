@@ -28,3 +28,8 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 *.local
+
+# Local agent config & archives
+.agents/
+skills-lock.json
+assets.zip
