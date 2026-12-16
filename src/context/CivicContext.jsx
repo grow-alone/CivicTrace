@@ -1,12 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
-import { DEMO_STORAGE_KEY, SEED_INFRASTRUCTURES, getDamageIncidentCount, isActiveRecurringLocation, } from '../data/seedData';
-const ALL_CATEGORIES = [
-    'Jalan',
-    'Jembatan',
-    'Drainase',
-    'Lampu Jalan',
-    'Trotoar',
-];
+import { CATEGORIES_STORAGE_KEY, DEFAULT_CATEGORIES, DEMO_STORAGE_KEY, SEED_INFRASTRUCTURES, getDamageIncidentCount, isActiveRecurringLocation, } from '../data/seedData';
+import { authApi, normalizeUserFromApi, setCsrfToken } from '../lib/authApi';
 const ALL_CONDITIONS = ['Baik', 'Rusak Ringan', 'Rusak Berat'];
 const MONTH_LABELS_ID = {
     '01': 'Jan',
@@ -47,11 +41,13 @@ function loadStoredItems() {
     if (typeof window === 'undefined')
         return SEED_INFRASTRUCTURES;
     try {
+        // Bersihkan key demo lama agar data uji coba acak tidak terbawa lagi
+        window.localStorage.removeItem('civictrace_demo_v3');
         const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
         if (!raw)
             return SEED_INFRASTRUCTURES;
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
+        if (Array.isArray(parsed) && parsed.length > 0) {
             return parsed;
         }
         return SEED_INFRASTRUCTURES;
@@ -62,15 +58,14 @@ function loadStoredItems() {
 }
 const AUTH_STORAGE_KEY = 'civictrace_auth_v1';
 const AUTH_USERS_STORAGE_KEY = 'civictrace_users_v1';
-const MY_REPORTS_STORAGE_KEY = 'civictrace_my_reports_v2';
-const VERIFIED_PROOFS_STORAGE_KEY = 'civictrace_verified_proofs_v2';
-const DELETED_REPORTS_STORAGE_KEY = 'civictrace_deleted_reports_v2';
+const MY_REPORTS_STORAGE_KEY = 'civictrace_my_reports_v1';
+const DELETED_REPORTS_STORAGE_KEY = 'civictrace_deleted_reports_v1';
 
-function loadStoredDeletedReports() {
+function loadStoredArray(key) {
     if (typeof window === 'undefined')
         return [];
     try {
-        const raw = window.localStorage.getItem(DELETED_REPORTS_STORAGE_KEY);
+        const raw = window.localStorage.getItem(key);
         if (!raw)
             return [];
         const parsed = JSON.parse(raw);
@@ -80,68 +75,38 @@ function loadStoredDeletedReports() {
         return [];
     }
 }
+const DEFAULT_ADMIN_USER = {
+    name: 'Administrator CivicTrace',
+    identifier: 'admin@civictrace.id',
+    role: 'admin',
+    createdAt: '2026-01-01T00:00:00.000Z',
+};
 
-function loadStoredVerifiedProofIds() {
-    if (typeof window === 'undefined')
-        return [];
-    try {
-        const raw = window.localStorage.getItem(VERIFIED_PROOFS_STORAGE_KEY);
-        if (!raw)
-            return [];
-        const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed : [];
-    }
-    catch {
-        return [];
-    }
-}
+// Auth selalu dipulihkan dari sesi server (GET /api/auth/me), bukan dari localStorage.
 
-function loadStoredMyReports() {
-    if (typeof window === 'undefined')
-        return [];
-    try {
-        const raw = window.localStorage.getItem(MY_REPORTS_STORAGE_KEY);
-        if (!raw)
-            return [];
-        const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed : [];
-    }
-    catch {
-        return [];
-    }
-}
-
-function loadStoredAuth() {
-    if (typeof window === 'undefined')
-        return null;
-    try {
-        const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
-        if (!raw)
-            return null;
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed.identifier === 'string') {
-            return parsed;
-        }
-        return null;
-    }
-    catch {
-        return null;
-    }
-}
 
 function loadRegisteredUsers() {
     if (typeof window === 'undefined')
-        return [];
+        return [DEFAULT_ADMIN_USER];
     try {
         const raw = window.localStorage.getItem(AUTH_USERS_STORAGE_KEY);
         if (!raw)
-            return [];
+            return normalizeRegisteredUsers([]);
         const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed : [];
+        return normalizeRegisteredUsers(Array.isArray(parsed) ? parsed : []);
     }
     catch {
-        return [];
+        return normalizeRegisteredUsers([]);
     }
+}
+
+function normalizeRegisteredUsers(users) {
+    const normalized = users.map((entry) => ({
+        ...entry,
+        role: entry.role === 'admin' ? 'admin' : 'user',
+    }));
+    const hasAdmin = normalized.some((entry) => entry.identifier?.toLowerCase() === DEFAULT_ADMIN_USER.identifier);
+    return hasAdmin ? normalized : [DEFAULT_ADMIN_USER, ...normalized];
 }
 
 function formatDisplayNameFromIdentifier(identifier) {
@@ -174,63 +139,57 @@ function getInitialActiveView() {
     }
     return 'landing';
 }
+function loadStoredCategories() {
+    if (typeof window === 'undefined')
+        return DEFAULT_CATEGORIES;
+    try {
+        const raw = window.localStorage.getItem(CATEGORIES_STORAGE_KEY);
+        if (!raw)
+            return DEFAULT_CATEGORIES;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed.filter((c) => typeof c === 'string' && c.trim().length > 0);
+        }
+        return DEFAULT_CATEGORIES;
+    }
+    catch {
+        return DEFAULT_CATEGORIES;
+    }
+}
 const CivicContext = createContext(null);
 export const CivicProvider = ({ children }) => {
     const [items, setItems] = useState(() => loadStoredItems());
-    const [myReports, setMyReports] = useState(() => loadStoredMyReports());
-    const [verifiedProofIds, setVerifiedProofIds] = useState(() => loadStoredVerifiedProofIds());
-    const [deletedReports, setDeletedReports] = useState(() => loadStoredDeletedReports());
-    const [authUser, setAuthUser] = useState(() => loadStoredAuth());
-    const [accessMode, setAccessModeState] = useState(() => (loadStoredAuth() ? 'user' : 'guest'));
-    const appMode = accessMode === 'admin' ? 'management' : 'public';
+    const [categories, setCategories] = useState(() => loadStoredCategories());
+    const [authUser, setAuthUser] = useState(null);
+    const [adminPreview, setAdminPreview] = useState(false);
+    const [registeredUsers, setRegisteredUsers] = useState(() => loadRegisteredUsers());
+    const [myReports, setMyReports] = useState(() => loadStoredArray(MY_REPORTS_STORAGE_KEY));
+    const [deletedReports, setDeletedReports] = useState(() => loadStoredArray(DELETED_REPORTS_STORAGE_KEY));
+    const isAdmin = authUser?.role === 'admin' || adminPreview;
+    const accessMode = !authUser ? 'guest' : isAdmin ? 'admin' : 'user';
+    const [appMode, setAppModeState] = useState('public');
     const [activeView, setActiveView] = useState(() => getInitialActiveView());
-    const [activeTab, setActiveTab] = useState(() => (loadStoredAuth() ? 'report-form' : 'proof'));
-    const setAccessMode = useCallback((nextMode) => {
-        setAccessModeState(nextMode);
-        if (nextMode === 'guest') {
-            setAuthUser(null);
-            try {
-                window.localStorage.removeItem(AUTH_STORAGE_KEY);
-            }
-            catch {
-                // Ignore storage errors
-            }
-            setActiveTab((prev) => (prev === 'report-form' || prev === 'my-reports' || prev === 'proof'
-                ? prev
-                : 'proof'));
-        }
-        else if (nextMode === 'user') {
-            setAuthUser((prev) => {
-                if (prev)
-                    return prev;
-                const demoUser = {
-                    name: 'Warga Kota Banjar',
-                    identifier: 'warga@banjar.local',
-                    provider: 'demo',
-                    signedInAt: new Date().toISOString(),
-                };
-                try {
-                    window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(demoUser));
-                }
-                catch {
-                    // Ignore storage errors
-                }
-                return demoUser;
-            });
-            setActiveTab((prev) => (prev === 'overview' || prev === 'map' || prev === 'reports' || prev === 'settings' || prev === 'analytics' || prev === 'documentation'
-                ? 'report-form'
-                : prev));
-        }
-        else {
-            setActiveTab((prev) => (prev === 'report-form' || prev === 'my-reports'
-                ? 'reports'
-                : prev));
-        }
-    }, []);
+    const [activeTab, setActiveTab] = useState('proof');
     const setAppMode = useCallback((mode) => {
-        setAccessMode(mode === 'management' ? 'admin' : authUser ? 'user' : 'guest');
-    }, [setAccessMode, authUser]);
-    const [selectedInfraId, setSelectedInfraId] = useState(() => loadStoredItems()[0]?.id ?? null);
+        if (mode === 'management' && !isAdmin) {
+            setAppModeState('public');
+            setActiveTab((prev) => (prev === 'reports' || prev === 'settings' ? 'overview' : prev));
+            return;
+        }
+        setAppModeState(mode);
+        if (mode === 'public') {
+            setActiveTab((prev) => (prev === 'reports' || prev === 'settings' ? 'overview' : prev));
+        }
+    }, [isAdmin]);
+    const setAccessMode = useCallback((mode) => {
+        if (mode === 'admin') {
+            if (isAdmin)
+                setAppModeState('management');
+            return;
+        }
+        setAppModeState('public');
+    }, [isAdmin]);
+    const [selectedInfraId, setSelectedInfraId] = useState(() => loadStoredItems()[0]?.id ?? SEED_INFRASTRUCTURES[0].id);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedDistrictFilter, setSelectedDistrictFilter] = useState('Semua');
     useEffect(() => {
@@ -243,29 +202,42 @@ export const CivicProvider = ({ children }) => {
     }, [items]);
     useEffect(() => {
         try {
+            window.localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
+        }
+        catch {
+            // Ignore storage errors
+        }
+    }, [categories]);
+    useEffect(() => {
+        if (!isAdmin && appMode === 'management') {
+            setAppModeState('public');
+        }
+    }, [isAdmin, appMode]);
+    useEffect(() => {
+        try {
+            window.localStorage.setItem(AUTH_USERS_STORAGE_KEY, JSON.stringify(registeredUsers));
+        }
+        catch {
+            // Ignore storage errors
+        }
+    }, [registeredUsers]);
+    useEffect(() => {
+        try {
             window.localStorage.setItem(MY_REPORTS_STORAGE_KEY, JSON.stringify(myReports));
         }
         catch {
-            // Ignore storage quota errors in restricted browsers
+            // Ignore storage errors
         }
     }, [myReports]);
-    useEffect(() => {
-        try {
-            window.localStorage.setItem(VERIFIED_PROOFS_STORAGE_KEY, JSON.stringify(verifiedProofIds));
-        }
-        catch {
-            // Ignore storage quota errors in restricted browsers
-        }
-    }, [verifiedProofIds]);
     useEffect(() => {
         try {
             window.localStorage.setItem(DELETED_REPORTS_STORAGE_KEY, JSON.stringify(deletedReports));
         }
         catch {
-            // Ignore storage quota errors in restricted browsers
+            // Ignore storage errors
         }
     }, [deletedReports]);
-    const selectedInfra = useMemo(() => items.find((item) => item.id === selectedInfraId) ?? items[0] ?? null, [items, selectedInfraId]);
+    const selectedInfra = useMemo(() => items.find((item) => item.id === selectedInfraId) ?? items[0], [items, selectedInfraId]);
     const addIncidentReport = useCallback((input) => {
         const incidentDate = input.date || getTodayIso();
         const incidentId = `inc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -280,11 +252,35 @@ export const CivicProvider = ({ children }) => {
             condition: input.condition,
             resolutionStatus: initialStatus,
             reporter: input.reporter.trim() || 'Warga Pelapor',
+            reporterId: input.reporterId?.trim() || '',
             category: input.category,
+            verificationStatus: initialStatus === 'Dilaporkan' ? 'pending' : 'accepted',
+            statusHistory: [
+                {
+                    status: initialStatus,
+                    note: initialStatus === 'Dilaporkan'
+                        ? 'Laporan diterima dan menunggu verifikasi administrator.'
+                        : 'Laporan perbaikan dicatat oleh petugas.',
+                    at: new Date().toISOString(),
+                    by: input.reporter.trim() || 'Warga Pelapor',
+                },
+            ],
             ...(cleanPhotoUrl ? { photoUrl: cleanPhotoUrl } : {}),
         };
         const trackingCode = formatTrackingCode(incidentId);
-        const ownerIdentifier = authUser?.identifier?.trim() || 'guest';
+        const ownerIdentifier = input.ownerIdentifier?.trim() || authUser?.identifier?.trim() || 'guest';
+        const recordMyReport = (infraId) => {
+            setMyReports((prev) => [
+                ...prev,
+                {
+                    infraId,
+                    incidentId,
+                    trackingCode,
+                    submittedAt: new Date().toISOString(),
+                    ownerIdentifier,
+                },
+            ]);
+        };
         const isExisting = Boolean(input.existingInfraId) && input.existingInfraId !== 'new';
         if (isExisting && input.existingInfraId) {
             const targetId = input.existingInfraId;
@@ -301,17 +297,8 @@ export const CivicProvider = ({ children }) => {
                     incidents: updatedIncidents,
                 };
             }));
-            setMyReports((prev) => [
-                {
-                    infraId: targetId,
-                    incidentId,
-                    trackingCode,
-                    submittedAt: new Date().toISOString(),
-                    ownerIdentifier,
-                },
-                ...prev,
-            ]);
             setSelectedInfraId(targetId);
+            recordMyReport(targetId);
             return { infraId: targetId, incidentId, trackingCode };
         }
         const newInfraId = `infra-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -337,30 +324,107 @@ export const CivicProvider = ({ children }) => {
             incidents: [newIncident],
         };
         setItems((prev) => [newInfra, ...prev]);
-        setMyReports((prev) => [
-            {
-                infraId: newInfraId,
-                incidentId,
-                trackingCode,
-                submittedAt: new Date().toISOString(),
-                ownerIdentifier,
-            },
-            ...prev,
-        ]);
         setSelectedInfraId(newInfraId);
+        recordMyReport(newInfraId);
         return { infraId: newInfraId, incidentId, trackingCode };
+    }, [authUser]);
+
+    const updateCitizenReport = useCallback((infraId, incidentId, patch) => {
+        if (!infraId || !incidentId || !patch) return { ok: false, error: 'Data laporan tidak valid.' };
+        let updated = false;
+        let blockedReason = '';
+
+        setItems((prev) => prev.map((item) => {
+            if (item.id !== infraId) return item;
+            const targetInc = item.incidents.find((inc) => inc.id === incidentId);
+            if (!targetInc) return item;
+
+            const isEditable =
+                item.resolutionStatus === 'Dilaporkan' &&
+                targetInc.resolutionStatus === 'Dilaporkan' &&
+                targetInc.verificationStatus !== 'accepted';
+
+            if (!isEditable) {
+                blockedReason = 'Laporan sudah diverifikasi admin dan tidak dapat diubah lagi.';
+                return item;
+            }
+
+            updated = true;
+            const nextTitle = (patch.title ?? targetInc.title).trim();
+            const nextDesc = (patch.description ?? targetInc.description).trim();
+            const nextCategory = patch.category || targetInc.category || item.category;
+            const nextCondition = patch.condition || targetInc.condition || item.condition;
+            const nextLocation = (patch.locationName ?? item.name).trim();
+            const nextAddress = (patch.address ?? item.address).trim() || nextLocation;
+            const nextDistrict = patch.district || item.district;
+            const nextPhotoUrl = patch.photoUrl !== undefined ? patch.photoUrl.trim() : (targetInc.photoUrl || item.beforePhotoUrl || '');
+
+            const nextIncidents = item.incidents.map((inc) => {
+                if (inc.id !== incidentId) return inc;
+                return {
+                    ...inc,
+                    title: nextTitle,
+                    description: nextDesc,
+                    category: nextCategory,
+                    condition: nextCondition,
+                    photoUrl: nextPhotoUrl || inc.photoUrl,
+                    statusHistory: [
+                        ...(inc.statusHistory || []),
+                        {
+                            status: inc.resolutionStatus,
+                            note: 'Pelapor memperbarui detail laporan sebelum verifikasi admin.',
+                            at: new Date().toISOString(),
+                            by: authUser?.name || inc.reporter || 'Warga Pelapor',
+                        },
+                    ],
+                };
+            });
+
+            return {
+                ...item,
+                name: nextLocation,
+                address: nextAddress,
+                district: nextDistrict,
+                category: nextCategory,
+                condition: nextCondition,
+                summary: nextDesc,
+                lastUpdated: getTodayIso(),
+                ...(nextPhotoUrl
+                    ? {
+                        thumbnailUrl: nextPhotoUrl,
+                        beforePhotoUrl: nextPhotoUrl,
+                        beforeCaption: `Dokumentasi laporan awal: ${nextTitle}`,
+                    }
+                    : {}),
+                incidents: nextIncidents,
+            };
+        }));
+
+        if (blockedReason) return { ok: false, error: blockedReason };
+        return { ok: updated };
     }, [authUser]);
     const updateIncidentStatus = useCallback((infraId, incidentId, newStatus) => {
         const today = getTodayIso();
         setItems((prev) => prev.map((item) => {
             if (item.id !== infraId)
                 return item;
+            const nowIso = new Date().toISOString();
             const updatedIncidents = item.incidents.map((inc) => {
                 if (inc.id !== incidentId)
                     return inc;
                 return {
                     ...inc,
                     resolutionStatus: newStatus,
+                    ...(newStatus === 'Selesai' ? { completedAt: nowIso } : {}),
+                    statusHistory: [
+                        ...(inc.statusHistory || []),
+                        {
+                            status: newStatus,
+                            note: `Status diperbarui menjadi ${newStatus}.`,
+                            at: nowIso,
+                            by: 'Pengelola',
+                        },
+                    ],
                 };
             });
             const latest = updatedIncidents[updatedIncidents.length - 1];
@@ -407,9 +471,8 @@ export const CivicProvider = ({ children }) => {
                 return item;
             const nextStatus = updates.resolutionStatus ?? item.resolutionStatus;
             const nextCondition = updates.condition ?? item.condition;
-            // Citizen's original before-photo & caption are immutable — admin can never alter or delete them
-            const nextBeforePhoto = item.beforePhotoUrl;
-            const nextBeforeCaption = item.beforeCaption;
+            const nextBeforePhoto = updates.beforePhotoUrl !== undefined ? updates.beforePhotoUrl : item.beforePhotoUrl;
+            const nextBeforeCaption = updates.beforeCaption !== undefined ? updates.beforeCaption : item.beforeCaption;
             const nextAfterPhoto = updates.afterPhotoUrl !== undefined ? updates.afterPhotoUrl : item.afterPhotoUrl;
             const nextAfterCaption = updates.afterCaption !== undefined ? updates.afterCaption : item.afterCaption;
             const nextThumbnail = nextStatus === 'Selesai' && nextAfterPhoto.trim()
@@ -463,98 +526,380 @@ export const CivicProvider = ({ children }) => {
                 incidents: nextIncidents,
             };
         }));
-        if (updates.resolutionStatus === 'Selesai') {
-            setVerifiedProofIds((prev) => (prev.includes(infraId) ? prev : [infraId, ...prev]));
-        }
-        else if (updates.resolutionStatus && updates.resolutionStatus !== 'Selesai') {
-            setVerifiedProofIds((prev) => prev.filter((id) => id !== infraId));
-        }
     }, []);
-    const deleteInfrastructureReport = useCallback((infraId, payload = {}) => {
-        const cleanReason = (payload.reason || '').trim();
-        if (cleanReason.length < 10) {
+    const verifyReport = useCallback((infraId, incidentId, { decision, reason = '', actor = 'Administrator' }) => {
+        const today = getTodayIso();
+        const now = new Date().toISOString();
+        const accepted = decision !== 'reject';
+        const nextStatus = accepted ? 'Diverifikasi' : 'Ditolak';
+        const cleanReason = reason.trim();
+        setItems((prev) => prev.map((item) => {
+            if (item.id !== infraId)
+                return item;
+            const incidents = item.incidents.map((inc) => {
+                if (inc.id !== incidentId)
+                    return inc;
+                return {
+                    ...inc,
+                    resolutionStatus: nextStatus,
+                    verificationStatus: accepted ? 'accepted' : 'rejected',
+                    rejectionReason: accepted ? '' : cleanReason,
+                    verifiedAt: now,
+                    verifiedBy: actor,
+                    statusHistory: [
+                        ...(inc.statusHistory || []),
+                        {
+                            status: nextStatus,
+                            note: accepted
+                                ? 'Laporan diverifikasi sebagai laporan valid dan masuk antrean penanganan.'
+                                : `Laporan ditolak. Alasan: ${cleanReason}`,
+                            at: now,
+                            by: actor,
+                        },
+                    ],
+                };
+            });
+            const latest = incidents[incidents.length - 1];
             return {
-                ok: false,
-                error: 'Penjelasan penghapusan wajib diisi minimal 10 karakter.',
+                ...item,
+                incidents,
+                ...(latest?.id === incidentId ? { resolutionStatus: nextStatus } : {}),
+                lastUpdated: today,
             };
+        }));
+    }, []);
+    const handleReport = useCallback((infraId, incidentId, {
+        status,
+        note = '',
+        afterPhotoUrl,
+        afterCaption = '',
+        condition,
+        actor = 'Administrator',
+    }) => {
+        const today = getTodayIso();
+        const now = new Date().toISOString();
+        const cleanNote = note.trim();
+        const hasPhotoField = afterPhotoUrl !== undefined;
+        const cleanPhoto = hasPhotoField ? String(afterPhotoUrl || '').trim() : '';
+        const cleanCaption = afterCaption.trim();
+        setItems((prev) => prev.map((item) => {
+            if (item.id !== infraId)
+                return item;
+            const incidents = item.incidents.map((inc) => {
+                if (inc.id !== incidentId)
+                    return inc;
+                return {
+                    ...inc,
+                    resolutionStatus: status,
+                    ...(condition ? { condition } : {}),
+                    followUpNote: cleanNote || inc.followUpNote,
+                    ...(hasPhotoField ? { afterPhotoUrl: cleanPhoto } : {}),
+                    ...(status === 'Selesai'
+                        ? { completedAt: now, completedBy: actor }
+                        : {}),
+                    statusHistory: [
+                        ...(inc.statusHistory || []),
+                        {
+                            status,
+                            note: cleanNote || `Status diperbarui menjadi ${status}.`,
+                            at: now,
+                            by: actor,
+                        },
+                    ],
+                };
+            });
+            const latest = incidents[incidents.length - 1];
+            const isLatest = latest?.id === incidentId;
+            const allResolved = incidents
+                .filter((inc) => inc.resolutionStatus !== 'Ditolak')
+                .every((inc) => inc.resolutionStatus === 'Selesai');
+            const nextCondition = condition
+                ? condition
+                : status === 'Selesai' && (isLatest || allResolved)
+                    ? 'Baik'
+                    : item.condition;
+            const nextAfterPhoto = hasPhotoField ? cleanPhoto : item.afterPhotoUrl;
+            const nextAfterCaption = hasPhotoField
+                ? cleanPhoto
+                    ? cleanCaption || cleanNote || 'Dokumentasi setelah penanganan.'
+                    : ''
+                : cleanCaption || item.afterCaption;
+            const nextThumbnail = status === 'Selesai' && isLatest && nextAfterPhoto
+                ? nextAfterPhoto
+                : item.beforePhotoUrl || item.thumbnailUrl;
+            return {
+                ...item,
+                incidents,
+                ...(isLatest ? { resolutionStatus: status } : {}),
+                condition: nextCondition,
+                afterPhotoUrl: nextAfterPhoto,
+                afterCaption: nextAfterCaption,
+                thumbnailUrl: nextThumbnail,
+                lastUpdated: today,
+            };
+        }));
+    }, []);
+    const updateInfrastructureDetails = useCallback((infraId, updates) => {
+        setItems((prev) => prev.map((item) => {
+            if (item.id !== infraId)
+                return item;
+            return {
+                ...item,
+                ...updates,
+                lastUpdated: getTodayIso(),
+            };
+        }));
+    }, []);
+    const addInfrastructureLocation = useCallback((input) => {
+        const today = getTodayIso();
+        const newInfraId = `infra-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const cleanPhoto = input.beforePhotoUrl?.trim() || '';
+        const newInfra = {
+            id: newInfraId,
+            name: input.name.trim(),
+            category: input.category,
+            address: input.address.trim(),
+            district: input.district.trim(),
+            lat: Number(input.lat),
+            lng: Number(input.lng),
+            condition: input.condition || 'Rusak Ringan',
+            resolutionStatus: input.condition === 'Baik' ? 'Selesai' : 'Dilaporkan',
+            lastUpdated: today,
+            thumbnailUrl: cleanPhoto,
+            beforePhotoUrl: cleanPhoto,
+            afterPhotoUrl: '',
+            beforeCaption: input.beforeCaption?.trim() || 'Dokumentasi kondisi awal infrastruktur.',
+            afterCaption: '',
+            summary: input.summary?.trim() || 'Titik infrastruktur terdaftar pada basis data Banjar Patroman.',
+            incidents: [],
+        };
+        setItems((prev) => [newInfra, ...prev]);
+        return newInfra;
+    }, []);
+    const deleteInfrastructureLocation = useCallback((infraId) => {
+        setItems((prev) => prev.filter((item) => item.id !== infraId));
+        setSelectedInfraId((prevId) => (prevId === infraId ? '' : prevId));
+    }, []);
+    const deleteInfrastructureReport = useCallback((infraId, { reasonCategory = 'Lainnya', reason = '', deletedBy = 'Admin Pengelola' } = {}) => {
+        const cleanReason = (reason || '').trim();
+        if (cleanReason.length < 10) {
+            return { ok: false, error: 'Alasan penghapusan wajib diisi minimal 10 karakter.' };
         }
         const target = items.find((item) => item.id === infraId);
         if (!target) {
             return { ok: false, error: 'Laporan tidak ditemukan.' };
         }
-        const firstCitizenIncident = target.incidents.find((inc) => inc.reporter !== 'Pengelola Infrastruktur') ?? target.incidents[0];
-        const archiveEntry = {
+        const citizenIncident = target.incidents.find((inc) => inc.reporter && inc.reporter !== 'Pengelola Infrastruktur') || target.incidents[0];
+        const entry = {
             id: `del-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             infraId: target.id,
             name: target.name,
             address: target.address,
             district: target.district,
             category: target.category,
-            originalTitle: firstCitizenIncident?.title || target.name,
-            originalDescription: firstCitizenIncident?.description || target.summary || '',
-            reporter: firstCitizenIncident?.reporter || 'Warga Kota Banjar',
-            reportedDate: firstCitizenIncident?.date || target.lastUpdated,
-            reasonCategory: payload.reasonCategory || 'Lainnya',
+            reporter: citizenIncident?.reporter || 'Warga Pelapor',
+            reportedDate: target.lastUpdated,
+            originalTitle: citizenIncident?.title || target.name,
+            reasonCategory,
             reason: cleanReason,
+            deletedBy,
             deletedAt: new Date().toISOString(),
-            deletedBy: payload.deletedBy || 'Admin Pengelola',
             snapshot: target,
         };
-        setDeletedReports((prev) => [archiveEntry, ...prev]);
-        setItems((prev) => {
-            const next = prev.filter((item) => item.id !== infraId);
-            if (selectedInfraId === infraId) {
-                setSelectedInfraId(next[0]?.id ?? null);
+        setDeletedReports((prev) => [entry, ...prev]);
+        setItems((prev) => prev.filter((item) => item.id !== infraId));
+        setSelectedInfraId((prevId) => (prevId === infraId ? '' : prevId));
+        return { ok: true };
+    }, [items]);
+    const restoreDeletedReport = useCallback((entryId) => {
+        const entry = deletedReports.find((item) => item.id === entryId);
+        if (!entry || !entry.snapshot) {
+            return { ok: false, error: 'Arsip laporan tidak dapat dipulihkan.' };
+        }
+        setItems((prev) => (prev.some((item) => item.id === entry.snapshot.id) ? prev : [entry.snapshot, ...prev]));
+        setDeletedReports((prev) => prev.filter((item) => item.id !== entryId));
+        return { ok: true };
+    }, [deletedReports]);
+    const permanentlyDeleteReport = useCallback((entryId) => {
+        setDeletedReports((prev) => prev.filter((item) => item.id !== entryId));
+        return { ok: true };
+    }, []);
+    const permanentlyDeleteAllReports = useCallback(() => {
+        setDeletedReports([]);
+        return { ok: true };
+    }, []);
+    const addCategory = useCallback((name) => {
+        const clean = name.trim();
+        if (!clean)
+            return { ok: false, error: 'Nama kategori wajib diisi.' };
+        if (categories.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+            return { ok: false, error: 'Kategori sudah tersedia.' };
+        }
+        setCategories((prev) => [...prev, clean]);
+        return { ok: true };
+    }, [categories]);
+    const renameCategory = useCallback((oldName, newName) => {
+        const clean = newName.trim();
+        if (!clean)
+            return { ok: false, error: 'Nama kategori baru wajib diisi.' };
+        if (oldName.toLowerCase() !== clean.toLowerCase() &&
+            categories.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+            return { ok: false, error: 'Nama kategori tersebut sudah ada.' };
+        }
+        setCategories((prev) => prev.map((c) => (c === oldName ? clean : c)));
+        setItems((prev) => prev.map((item) => ({
+            ...item,
+            category: item.category === oldName ? clean : item.category,
+            incidents: item.incidents.map((inc) => ({
+                ...inc,
+                category: inc.category === oldName ? clean : inc.category,
+            })),
+        })));
+        return { ok: true };
+    }, [categories]);
+    const deleteCategory = useCallback((name) => {
+        if (categories.length <= 1) {
+            return { ok: false, error: 'Minimal harus terdapat satu kategori aktif.' };
+        }
+        const inUse = items.some((item) => item.category === name);
+        if (inUse) {
+            return { ok: false, error: 'Kategori masih digunakan oleh data infrastruktur. Ubah kategori lokasi terkait terlebih dahulu.' };
+        }
+        setCategories((prev) => prev.filter((c) => c !== name));
+        return { ok: true };
+    }, [categories, items]);
+    const addManagedUser = useCallback(({ name, identifier, password, role }) => {
+        const cleanName = name.trim();
+        const cleanIdentifier = identifier.trim();
+        const cleanPassword = password.trim();
+        if (!cleanName || !cleanIdentifier || !cleanPassword) {
+            return { ok: false, error: 'Nama, email/username, dan password wajib diisi.' };
+        }
+        const exists = registeredUsers.some((entry) => entry.identifier?.toLowerCase() === cleanIdentifier.toLowerCase());
+        if (exists) {
+            return { ok: false, error: 'Email atau username sudah terdaftar.' };
+        }
+        setRegisteredUsers((prev) => [
+            ...prev,
+            {
+                name: cleanName,
+                identifier: cleanIdentifier,
+                password: cleanPassword,
+                role: role === 'admin' ? 'admin' : 'user',
+                createdAt: new Date().toISOString(),
+            },
+        ]);
+        return { ok: true };
+    }, [registeredUsers]);
+    const updateManagedUser = useCallback((identifier, updates) => {
+        const normalized = identifier.toLowerCase();
+        const exists = registeredUsers.some((entry) => entry.identifier?.toLowerCase() === normalized);
+        if (!exists) {
+            return { ok: false, error: 'Pengguna tidak ditemukan.' };
+        }
+        const nextRole = updates.role === 'admin' ? 'admin' : updates.role === 'user' ? 'user' : undefined;
+        if (nextRole === 'user') {
+            const target = registeredUsers.find((entry) => entry.identifier?.toLowerCase() === normalized);
+            const adminCount = registeredUsers.filter((entry) => entry.role === 'admin').length;
+            if (target?.role === 'admin' && adminCount <= 1) {
+                return { ok: false, error: 'Minimal harus terdapat satu Administrator aktif.' };
+            }
+        }
+        setRegisteredUsers((prev) => prev.map((entry) => {
+            if (entry.identifier?.toLowerCase() !== normalized)
+                return entry;
+            return {
+                ...entry,
+                ...updates,
+                role: nextRole ?? entry.role,
+            };
+        }));
+        if (authUser?.identifier?.toLowerCase() === normalized) {
+            setAuthUser((prev) => {
+                if (!prev)
+                    return prev;
+                const next = {
+                    ...prev,
+                    ...(updates.name ? { name: updates.name } : {}),
+                    ...(nextRole ? { role: nextRole } : {}),
+                };
+                try {
+                    window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(next));
+                }
+                catch {
+                    // Ignore storage errors
+                }
+                return next;
+            });
+        }
+        return { ok: true };
+    }, [registeredUsers, authUser]);
+    const removeManagedUser = useCallback((identifier) => {
+        const normalized = identifier.toLowerCase();
+        const target = registeredUsers.find((entry) => entry.identifier?.toLowerCase() === normalized);
+        if (!target) {
+            return { ok: false, error: 'Pengguna tidak ditemukan.' };
+        }
+        if (authUser?.identifier?.toLowerCase() === normalized) {
+            return { ok: false, error: 'Tidak dapat menghapus akun yang sedang digunakan.' };
+        }
+        const adminCount = registeredUsers.filter((entry) => entry.role === 'admin').length;
+        if (target.role === 'admin' && adminCount <= 1) {
+            return { ok: false, error: 'Tidak dapat menghapus satu-satunya akun Administrator.' };
+        }
+        setRegisteredUsers((prev) => prev.filter((entry) => entry.identifier?.toLowerCase() !== normalized));
+        return { ok: true };
+    }, [registeredUsers, authUser]);
+    const changePassword = useCallback(({ currentPassword, newPassword }) => {
+        if (!authUser?.identifier) {
+            return { ok: false, error: 'Sesi pengguna tidak ditemukan.' };
+        }
+        const normalized = authUser.identifier.toLowerCase();
+        const target = registeredUsers.find((entry) => entry.identifier?.toLowerCase() === normalized);
+        if (!target) {
+            return { ok: false, error: 'Akun kredensial tidak ditemukan.' };
+        }
+        if (target.password !== currentPassword) {
+            return { ok: false, error: 'Password saat ini tidak sesuai.' };
+        }
+        if (!newPassword || newPassword.length < 6) {
+            return { ok: false, error: 'Password baru minimal 6 karakter.' };
+        }
+        setRegisteredUsers((prev) => prev.map((entry) => entry.identifier?.toLowerCase() === normalized ? { ...entry, password: newPassword } : entry));
+        return { ok: true };
+    }, [authUser, registeredUsers]);
+    const updateProfileName = useCallback((name) => {
+        const cleanName = name.trim();
+        if (!cleanName) {
+            return { ok: false, error: 'Nama tidak boleh kosong.' };
+        }
+        const identifier = authUser?.identifier?.toLowerCase();
+        setAuthUser((prev) => {
+            if (!prev)
+                return prev;
+            const next = { ...prev, name: cleanName };
+            try {
+                window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(next));
+            }
+            catch {
+                // Ignore storage errors
             }
             return next;
         });
-        setVerifiedProofIds((prev) => prev.filter((id) => id !== infraId));
-        return { ok: true, entry: archiveEntry };
-    }, [items, selectedInfraId]);
-    const restoreDeletedReport = useCallback((deletedEntryId) => {
-        const entry = deletedReports.find((d) => d.id === deletedEntryId);
-        if (!entry || !entry.snapshot) {
-            return { ok: false, error: 'Data laporan tidak dapat dipulihkan.' };
+        if (identifier) {
+            setRegisteredUsers((prev) => prev.map((entry) => entry.identifier?.toLowerCase() === identifier ? { ...entry, name: cleanName } : entry));
         }
-        setItems((prev) => {
-            if (prev.some((item) => item.id === entry.snapshot.id)) {
-                return prev;
-            }
-            return [entry.snapshot, ...prev];
-        });
-        if (entry.snapshot.resolutionStatus === 'Selesai') {
-            setVerifiedProofIds((prev) => (prev.includes(entry.snapshot.id) ? prev : [entry.snapshot.id, ...prev]));
-        }
-        setDeletedReports((prev) => prev.filter((d) => d.id !== deletedEntryId));
-        return { ok: true, restored: entry.snapshot };
-    }, [deletedReports]);
-    const permanentlyDeleteReport = useCallback((deletedEntryId) => {
-        const entry = deletedReports.find((d) => d.id === deletedEntryId);
-        setDeletedReports((prev) => prev.filter((d) => d.id !== deletedEntryId));
-        if (entry?.infraId) {
-            setMyReports((prev) => prev.filter((r) => r.infraId !== entry.infraId));
-        }
-    }, [deletedReports]);
-    const permanentlyDeleteAllReports = useCallback(() => {
-        const deletedIds = new Set(deletedReports.map((d) => d.infraId));
-        setDeletedReports([]);
-        if (deletedIds.size > 0) {
-            setMyReports((prev) => prev.filter((r) => !deletedIds.has(r.infraId)));
-        }
-    }, [deletedReports]);
+        return { ok: true };
+    }, [authUser]);
     const resetDemoData = useCallback(() => {
-        setItems([]);
-        setMyReports([]);
-        setVerifiedProofIds([]);
-        setDeletedReports([]);
-        setSelectedInfraId(null);
+        setItems(SEED_INFRASTRUCTURES);
+        setCategories(DEFAULT_CATEGORIES);
+        setSelectedInfraId(SEED_INFRASTRUCTURES[0].id);
         setSearchQuery('');
         setSelectedDistrictFilter('Semua');
         try {
-            window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify([]));
-            window.localStorage.removeItem(MY_REPORTS_STORAGE_KEY);
-            window.localStorage.removeItem(VERIFIED_PROOFS_STORAGE_KEY);
-            window.localStorage.removeItem(DELETED_REPORTS_STORAGE_KEY);
+            window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(SEED_INFRASTRUCTURES));
+            window.localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(DEFAULT_CATEGORIES));
         }
         catch {
             // Ignore storage errors
@@ -566,25 +911,28 @@ export const CivicProvider = ({ children }) => {
         setActiveView('app');
         setActiveTab('detail');
     }, []);
-    const navigateToApp = useCallback((tab = 'overview', infraId) => {
+    const navigateToApp = useCallback((tab = 'report-form', infraId) => {
         if (infraId) {
             setSelectedInfraId(infraId);
         }
         clearLoginHashIfPresent();
-        if (accessMode === 'guest') {
-            setActiveTab(tab === 'report-form' || tab === 'my-reports' ? tab : 'proof');
+        const normalizedTab = tab === 'documentation' || tab === 'citizen-reports' ? 'report-form' : tab;
+        if (!authUser) {
+            if (normalizedTab === 'report-form' || normalizedTab === 'my-reports' || normalizedTab === 'detail') {
+                setActiveTab(normalizedTab);
+            }
+            else {
+                setActiveTab('proof');
+            }
         }
-        else if (accessMode === 'user') {
-            const resolvedTab = tab === 'overview' || tab === 'map' || tab === 'documentation' || tab === 'analytics' || tab === 'reports' || tab === 'settings'
-                ? 'report-form'
-                : tab;
-            setActiveTab(resolvedTab);
+        else if (normalizedTab === 'my-reports' || normalizedTab === 'proof' || normalizedTab === 'detail' || normalizedTab === 'report-form') {
+            setActiveTab(normalizedTab);
         }
         else {
-            setActiveTab(tab === 'report-form' || tab === 'my-reports' ? 'reports' : tab);
+            setActiveTab('report-form');
         }
         setActiveView('app');
-    }, [accessMode]);
+    }, [authUser]);
     const navigateToLanding = useCallback(() => {
         clearLoginHashIfPresent();
         setActiveView('landing');
@@ -595,80 +943,64 @@ export const CivicProvider = ({ children }) => {
         }
         setActiveView('login');
     }, []);
+    const navigateToAdmin = useCallback((tab = 'admin-dashboard') => {
+        if (!isAdmin) {
+            setActiveView(authUser ? 'app' : 'login');
+            return;
+        }
+        clearLoginHashIfPresent();
+        setActiveTab(tab);
+        setActiveView('admin');
+    }, [isAdmin, authUser]);
+    const enterAdminPreview = useCallback((tab = 'admin-dashboard') => {
+        setAdminPreview(true);
+        clearLoginHashIfPresent();
+        setActiveTab(tab);
+        setActiveView('admin');
+    }, []);
+    const exitAdminPreview = useCallback(() => {
+        setAdminPreview(false);
+        clearLoginHashIfPresent();
+        setActiveTab(authUser ? 'report-form' : 'proof');
+        setActiveView('app');
+    }, [authUser]);
     const loginUser = useCallback((user) => {
         const sessionUser = {
             name: user.name?.trim() || user.identifier?.trim() || 'Pengguna CivicTrace',
             identifier: user.identifier?.trim() || '',
             provider: user.provider || 'credentials',
+            role: user.role === 'admin' ? 'admin' : 'user',
             ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
             signedInAt: new Date().toISOString(),
         };
         setAuthUser(sessionUser);
-        setAccessModeState((prev) => (prev === 'admin' ? 'admin' : 'user'));
         try {
-            window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(sessionUser));
+            window.sessionStorage.setItem('civictrace_view_v1', sessionUser.role === 'admin' ? 'admin' : 'app');
         }
         catch {
             // Ignore storage errors
         }
         clearLoginHashIfPresent();
-        setActiveTab(accessMode === 'admin' ? 'reports' : 'report-form');
-        setActiveView('app');
-    }, [accessMode]);
-    const authenticateCredentials = useCallback(({ identifier, password }) => {
-        const cleanIdentifier = identifier.trim();
-        const normalized = cleanIdentifier.toLowerCase();
-        const users = loadRegisteredUsers();
-        const matched = users.find((entry) => entry.identifier?.toLowerCase() === normalized);
-        if (matched && matched.password !== password) {
-            return {
-                ok: false,
-                error: 'Password tidak sesuai dengan akun yang terdaftar.',
-            };
+        if (sessionUser.role === 'admin') {
+            setActiveTab('admin-dashboard');
+            setActiveView('admin');
         }
-        loginUser({
-            name: matched?.name || formatDisplayNameFromIdentifier(cleanIdentifier),
-            identifier: matched?.identifier || cleanIdentifier,
-            provider: 'credentials',
-        });
-        return { ok: true };
-    }, [loginUser]);
-    const registerUser = useCallback(({ name, identifier, password }) => {
-        const cleanName = name.trim();
-        const cleanIdentifier = identifier.trim();
-        const normalized = cleanIdentifier.toLowerCase();
-        const users = loadRegisteredUsers();
-        if (users.some((entry) => entry.identifier?.toLowerCase() === normalized)) {
-            return {
-                ok: false,
-                error: 'Email atau username sudah terdaftar. Silakan masuk dengan akun tersebut.',
-            };
+        else {
+            setActiveTab('report-form');
+            setActiveView('app');
         }
-        const newAccount = {
-            name: cleanName,
-            identifier: cleanIdentifier,
-            password,
-            createdAt: new Date().toISOString(),
-        };
-        try {
-            window.localStorage.setItem(AUTH_USERS_STORAGE_KEY, JSON.stringify([...users, newAccount]));
-        }
-        catch {
-            // Ignore storage errors
-        }
-        loginUser({
-            name: cleanName,
-            identifier: cleanIdentifier,
-            provider: 'credentials',
-        });
-        return { ok: true };
-    }, [loginUser]);
+    }, []);
     const logoutUser = useCallback(() => {
+        authApi
+            .logout()
+            .catch(() => {
+                // The local session is cleared even when the server is unreachable.
+            })
+            .finally(() => setCsrfToken(null));
         setAuthUser(null);
-        setAccessModeState('guest');
-        setActiveTab('proof');
+        setAdminPreview(false);
         try {
-            window.localStorage.removeItem(AUTH_STORAGE_KEY);
+            window.sessionStorage.removeItem('civictrace_view_v1');
         }
         catch {
             // Ignore storage errors
@@ -678,12 +1010,99 @@ export const CivicProvider = ({ children }) => {
         }
         setActiveView('login');
     }, []);
+    // Restore the session from the HttpOnly cookie (email login reload, Google redirect).
+    useEffect(() => {
+        if (typeof window === 'undefined')
+            return undefined;
+        let cancelled = false;
+        const params = new URLSearchParams(window.location.search);
+        const googleReturned = params.get('auth') === 'success';
+        const googleError = Boolean(params.get('auth_error'));
+
+        if (googleReturned) {
+            params.delete('auth');
+            params.delete('auth_new');
+            const search = params.toString();
+            window.history.replaceState(null, '', `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
+        }
+        if (googleError) {
+            setActiveView('login');
+        }
+
+        authApi
+            .me()
+            .then((result) => {
+                if (cancelled)
+                    return;
+                setCsrfToken(result.csrfToken);
+                const user = normalizeUserFromApi(result.user);
+                if (!user)
+                    return;
+                let viewHint = null;
+                try {
+                    viewHint = window.sessionStorage.getItem('civictrace_view_v1');
+                }
+                catch {
+                    // Ignore storage errors
+                }
+                if (googleReturned || viewHint) {
+                    loginUser(user);
+                    return;
+                }
+                setAuthUser({ ...user, signedInAt: new Date().toISOString() });
+            })
+            .catch((error) => {
+                if (cancelled)
+                    return;
+                if (googleReturned) {
+                    setActiveView('login');
+                    return;
+                }
+                if (error?.status === 401) {
+                    setCsrfToken(null);
+                    setAuthUser(null);
+                    setAdminPreview(false);
+                    try {
+                        window.sessionStorage.removeItem('civictrace_view_v1');
+                    }
+                    catch {
+                        // Ignore storage errors
+                    }
+                    setActiveView((view) => (view === 'app' || view === 'admin' ? 'login' : view));
+                }
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [loginUser]);
     const metrics = useMemo(() => {
         const totalInfrastructures = items.length;
         const allIncidents = items.flatMap((item) => item.incidents);
         const totalIncidents = allIncidents.length;
         const recurringCount = items.filter(isActiveRecurringLocation).length;
         const resolvedCount = allIncidents.filter((inc) => inc.resolutionStatus === 'Selesai').length;
+        const reports = items
+            .flatMap((item) => item.incidents.map((incident) => ({
+            ...incident,
+            infraId: item.id,
+            locationName: item.name,
+            address: item.address,
+            district: item.district,
+            lat: item.lat,
+            lng: item.lng,
+            locationCategory: item.category,
+            locationCondition: item.condition,
+            beforePhotoUrl: incident.photoUrl || item.beforePhotoUrl || item.thumbnailUrl,
+            afterPhotoUrl: incident.afterPhotoUrl || item.afterPhotoUrl || '',
+            beforeCaption: item.beforeCaption || '',
+            afterCaption: item.afterCaption || '',
+            trackingCode: formatTrackingCode(incident.id),
+        })))
+            .sort((a, b) => b.date.localeCompare(a.date));
+        const pendingReports = reports.filter((report) => report.resolutionStatus === 'Dilaporkan').length;
+        const inProgressReports = reports.filter((report) => report.resolutionStatus === 'Diverifikasi' || report.resolutionStatus === 'Dalam Penanganan').length;
+        const completedReports = reports.filter((report) => report.resolutionStatus === 'Selesai').length;
+        const rejectedReports = reports.filter((report) => report.resolutionStatus === 'Ditolak').length;
         const conditionBreakdown = ALL_CONDITIONS.map((condition) => {
             const count = items.filter((item) => item.condition === condition).length;
             const percentage = totalInfrastructures > 0 ? Math.round((count / totalInfrastructures) * 100) : 0;
@@ -707,6 +1126,9 @@ export const CivicProvider = ({ children }) => {
             current.total += 1;
             monthMap.set(ym, current);
         }
+        const verifiedProofIds = items
+            .filter((item) => item.resolutionStatus === 'Selesai')
+            .map((item) => item.id);
         const monthlyTrend = Array.from(monthMap.entries())
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([month, counts]) => ({
@@ -714,7 +1136,7 @@ export const CivicProvider = ({ children }) => {
             label: formatMonthLabel(month),
             ...counts,
         }));
-        const categoryDistribution = ALL_CATEGORIES.map((category) => {
+        const categoryDistribution = categories.map((category) => {
             const matching = items.filter((item) => item.category === category);
             return {
                 category,
@@ -744,84 +1166,125 @@ export const CivicProvider = ({ children }) => {
         return {
             totalInfrastructures,
             totalIncidents,
+            totalReports: reports.length,
+            reports,
+            pendingReports,
+            inProgressReports,
+            completedReports,
+            rejectedReports,
             recurringCount,
             resolvedCount,
+            verifiedProofIds,
             conditionBreakdown,
             monthlyTrend,
             categoryDistribution,
             districtHotspots,
         };
-    }, [items]);
+    }, [items, categories]);
     const value = useMemo(() => ({
         items,
-        myReports,
-        verifiedProofIds,
-        deletedReports,
+        categories,
         authUser,
-        accessMode,
+        isAdmin,
+        registeredUsers,
         appMode,
+        accessMode,
+        myReports,
+        deletedReports,
         activeView,
         activeTab,
         selectedInfraId,
         selectedInfra,
         searchQuery,
         selectedDistrictFilter,
-        setAccessMode,
         setAppMode,
+        setAccessMode,
         setActiveTab,
         setSelectedInfraId,
         setSearchQuery,
         setSelectedDistrictFilter,
         addIncidentReport,
+        updateCitizenReport,
         updateIncidentStatus,
         updateAfterPhoto,
         updateInfrastructureManagement,
+        updateInfrastructureDetails,
+        addInfrastructureLocation,
+        deleteInfrastructureLocation,
         deleteInfrastructureReport,
         restoreDeletedReport,
         permanentlyDeleteReport,
         permanentlyDeleteAllReports,
+        addCategory,
+        renameCategory,
+        deleteCategory,
+        verifyReport,
+        handleReport,
+        addManagedUser,
+        updateManagedUser,
+        removeManagedUser,
+        changePassword,
+        updateProfileName,
         resetDemoData,
         openInfraDetail,
         navigateToApp,
+        navigateToAdmin,
+        enterAdminPreview,
+        exitAdminPreview,
         navigateToLanding,
         navigateToLogin,
         loginUser,
-        authenticateCredentials,
-        registerUser,
         logoutUser,
         ...metrics,
     }), [
         items,
-        myReports,
-        verifiedProofIds,
-        deletedReports,
+        categories,
         authUser,
-        accessMode,
+        isAdmin,
+        registeredUsers,
         appMode,
+        accessMode,
+        myReports,
+        deletedReports,
         activeView,
         activeTab,
         selectedInfraId,
         selectedInfra,
         searchQuery,
         selectedDistrictFilter,
-        setAccessMode,
         setAppMode,
+        setAccessMode,
         addIncidentReport,
+        updateCitizenReport,
         updateIncidentStatus,
         updateAfterPhoto,
         updateInfrastructureManagement,
+        updateInfrastructureDetails,
+        addInfrastructureLocation,
+        deleteInfrastructureLocation,
         deleteInfrastructureReport,
         restoreDeletedReport,
         permanentlyDeleteReport,
         permanentlyDeleteAllReports,
+        addCategory,
+        renameCategory,
+        deleteCategory,
+        verifyReport,
+        handleReport,
+        addManagedUser,
+        updateManagedUser,
+        removeManagedUser,
+        changePassword,
+        updateProfileName,
         resetDemoData,
         openInfraDetail,
         navigateToApp,
+        navigateToAdmin,
+        enterAdminPreview,
+        exitAdminPreview,
         navigateToLanding,
         navigateToLogin,
         loginUser,
-        authenticateCredentials,
-        registerUser,
         logoutUser,
         metrics,
     ]);

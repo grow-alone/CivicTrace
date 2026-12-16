@@ -49,33 +49,29 @@ export const AboutAndFaqSection = () => {
       <div className="ct-container">
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-10">
           <div className="lg:col-span-5">
-            <Eyebrow>Tentang &amp; FAQ</Eyebrow>
             <h2 className="mt-3 text-[30px] font-bold leading-[1.15] tracking-[-0.025em] text-[#0b1b31] sm:text-[38px]">
               Dibangun agar riwayat infrastruktur tidak hilang.
             </h2>
             <img
-              src="assets/icons/vektor-map-manusia.png"
+              src="/images/vektor-map-manusia.png"
               alt="Ilustrasi orang mencari lokasi di Google Maps pada ponsel"
               className="mt-6 w-full object-contain"
             />
           </div>
 
           <div className="lg:col-span-7">
-            <div className="mb-5 mt-10 flex items-end justify-between gap-3">
+            <div className="flex items-end justify-between gap-3">
               <div>
-                <h3 className="text-xl font-bold tracking-[-0.01em] text-[#0b1b31] sm:text-2xl">
+                <h3 className="mt-3 text-[30px] font-bold leading-[1.15] tracking-[-0.025em] text-[#0b1b31] sm:text-[38px]">
                   Pertanyaan yang sering diajukan
                 </h3>
-                <p className="mt-1 text-sm text-slate-500">
+                <p className="mt-2 text-[15px] leading-relaxed text-slate-500">
                   Jawaban singkat seputar cara kerja dan cakupan data CivicTrace.
                 </p>
               </div>
-              <span className="hidden shrink-0 text-xs font-medium text-slate-400 sm:block">
-                {FAQ_ITEMS.length} pertanyaan
-              </span>
             </div>
 
-            <div className="mt-10 space-y-3">
+            <div className="mt-15 space-y-5">
               {FAQ_ITEMS.map((item, index) => {
                 const isOpen = openFaqId === item.id;
                 const panelId = `${item.id}-panel`;

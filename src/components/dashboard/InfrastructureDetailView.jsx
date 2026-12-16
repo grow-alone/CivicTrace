@@ -5,25 +5,44 @@ import { useCivic } from '../../context/CivicContext';
 import { getDamageIncidentCount, isActiveRecurringLocation, isRecurringLocation, } from '../../data/seedData';
 import { BeforeAfterSlider } from '../BeforeAfterSlider';
 import { StatusIndicator } from '../StatusIndicator';
-import { Badge, Card, EmptyState, IconTile, SectionHeading } from '../ui';
-const RESOLUTION_STATUS_OPTIONS = [
-    'Dilaporkan',
-    'Diverifikasi',
-    'Dalam Penanganan',
-    'Selesai',
+import { Card, EmptyState, IconTile, SectionHeading } from '../ui';
+const RESOLUTION_STAGES = [
+    {
+        id: 'Dilaporkan',
+        label: 'Dilaporkan',
+        doneHint: 'Laporan diterima',
+        activeHint: 'Menunggu verifikasi admin',
+        pendingHint: 'Belum tercatat',
+    },
+    {
+        id: 'Diverifikasi',
+        label: 'Diverifikasi',
+        doneHint: 'Tervalidasi petugas',
+        activeHint: 'Dijadwalkan perbaikan',
+        pendingHint: 'Menunggu verifikasi',
+    },
+    {
+        id: 'Dalam Penanganan',
+        label: 'Dalam Penanganan',
+        doneHint: 'Perbaikan selesai',
+        activeHint: 'Tim bekerja di lokasi',
+        pendingHint: 'Belum dijadwalkan',
+    },
+    {
+        id: 'Selesai',
+        label: 'Selesai',
+        doneHint: 'Tuntas & terdokumentasi',
+        activeHint: 'Tuntas & terdokumentasi',
+        pendingHint: 'Menunggu penyelesaian',
+    },
 ];
+const RESOLUTION_STATUS_OPTIONS = RESOLUTION_STAGES.map((stage) => stage.id);
 const CONDITION_OPTIONS = ['Baik', 'Rusak Ringan', 'Rusak Berat'];
-function getTimelineDotColor(type, condition) {
-    if (type === 'Perbaikan')
-        return 'bg-[#16A34A]';
-    if (type === 'Inspeksi')
-        return 'bg-blue-600';
-    if (condition === 'Rusak Berat')
-        return 'bg-[#EF4444]';
-    return 'bg-[#F59E0B]';
-}
 function formatDateId(isoDate) {
-    const parts = isoDate.split('-');
+    if (!isoDate)
+        return '';
+    const datePart = String(isoDate).slice(0, 10);
+    const parts = datePart.split('-');
     if (parts.length !== 3)
         return isoDate;
     const months = [
@@ -265,34 +284,139 @@ export const InfrastructureDetailView = () => {
           </div>
         </div>
 
-        {appMode === 'public' && (<div className="mt-6 border-t border-slate-100 pt-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#0b1b31]">
-                Tahap Penanganan Saat Ini
-              </span>
-              <StatusIndicator status={item.resolutionStatus}/>
-            </div>
+        {appMode === 'public' && (() => {
+            const latestIncident = sortedIncidents[0];
+            const currentIdx = Math.max(0, RESOLUTION_STATUS_OPTIONS.indexOf(item.resolutionStatus));
+            const historyList = Array.isArray(latestIncident?.statusHistory)
+                ? latestIncident.statusHistory
+                : [];
+            const getStageDate = (stageId) => {
+                const matched = historyList.find((entry) => entry.status === stageId);
+                if (matched?.at)
+                    return formatDateId(matched.at);
+                if (stageId === 'Dilaporkan' && latestIncident?.date)
+                    return formatDateId(latestIncident.date);
+                if (stageId === 'Diverifikasi' && latestIncident?.verifiedAt)
+                    return formatDateId(latestIncident.verifiedAt);
+                if (stageId === 'Selesai' && latestIncident?.completedAt)
+                    return formatDateId(latestIncident.completedAt);
+                return '';
+            };
+            const latestHistoryEntry = historyList.length > 0 ? historyList[historyList.length - 1] : null;
+            const stageSummaryNote =
+                latestHistoryEntry?.note ||
+                latestIncident?.followUpNote ||
+                (item.resolutionStatus === 'Selesai'
+                    ? 'Perbaikan telah selesai dan diverifikasi di lapangan.'
+                    : item.resolutionStatus === 'Dalam Penanganan'
+                        ? 'Tim teknis sedang melaksanakan pekerjaan perbaikan di lokasi.'
+                        : item.resolutionStatus === 'Diverifikasi'
+                            ? 'Laporan telah diverifikasi petugas dan masuk daftar penjadwalan perbaikan.'
+                            : 'Laporan telah tercatat dan menunggu peninjauan administrator.');
+            const stageSummaryDate = latestHistoryEntry?.at
+                ? formatDateId(latestHistoryEntry.at)
+                : formatDateId(item.lastUpdated);
 
-            <ol className="grid grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-2">
-              {RESOLUTION_STATUS_OPTIONS.map((step, index) => {
-                const currentIdx = RESOLUTION_STATUS_OPTIONS.indexOf(item.resolutionStatus);
-                const isCompleted = index < currentIdx || (index === currentIdx && step === 'Selesai');
-                const isCurrent = index === currentIdx && step !== 'Selesai';
-                return (<li key={step} className="flex flex-col items-center gap-2 text-center">
-                    <span className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold tabular-nums ${isCompleted
-                        ? 'bg-emerald-600 text-white'
+            return (<div className="mt-6 border-t border-slate-100 pt-5">
+                <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[13px] font-semibold tracking-[-0.01em] text-[#0B1B31]">
+                      Progres Penanganan
+                    </span>
+                    <span className="text-xs tabular-nums text-slate-400">
+                      Tahap {currentIdx + 1} dari {RESOLUTION_STAGES.length}
+                    </span>
+                  </div>
+                  <StatusIndicator status={item.resolutionStatus}/>
+                </div>
+
+                <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white">
+                  <ol className="grid grid-cols-1 divide-y divide-slate-200/80 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+                    {RESOLUTION_STAGES.map((stage, index) => {
+                      const isCompleted =
+                        index < currentIdx || (index === currentIdx && stage.id === 'Selesai');
+                      const isCurrent = index === currentIdx && stage.id !== 'Selesai';
+                      const stageDate = getStageDate(stage.id);
+                      const subtitle = isCompleted
+                        ? stageDate || stage.doneHint
                         : isCurrent
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-slate-100 text-slate-400'}`}>
-                      {isCompleted ? <Check className="h-4 w-4"/> : index + 1}
-                    </span>
-                    <span className={`text-[11px] font-semibold leading-tight ${isCompleted || isCurrent ? 'text-[#0b1b31]' : 'text-slate-400'}`}>
-                      {step}
-                    </span>
-                  </li>);
-            })}
-            </ol>
-          </div>)}
+                          ? stageDate || stage.activeHint
+                          : stage.pendingHint;
+
+                      return (
+                        <li
+                          key={stage.id}
+                          className={`relative flex flex-col px-4 py-3.5 transition-colors ${
+                            isCurrent ? 'bg-[#F6F9FC]' : 'bg-white'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`absolute inset-x-0 top-0 h-[3px] ${
+                              isCompleted || isCurrent ? 'bg-[#0E2F5A]' : 'bg-slate-100'
+                            }`}
+                          />
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[10.5px] font-semibold tabular-nums ${
+                                isCompleted
+                                  ? 'bg-[#0E2F5A] text-white'
+                                  : isCurrent
+                                    ? 'border-[1.5px] border-[#0E2F5A] bg-white text-[#0E2F5A]'
+                                    : 'border border-slate-200 bg-slate-50 text-slate-400'
+                              }`}
+                            >
+                              {isCompleted ? (
+                                <Check className="h-3 w-3" strokeWidth={2.5}/>
+                              ) : (
+                                `0${index + 1}`
+                              )}
+                            </span>
+                            <span
+                              className={`text-[10.5px] font-medium ${
+                                isCompleted
+                                  ? 'text-slate-500'
+                                  : isCurrent
+                                    ? 'text-[#0E2F5A]'
+                                    : 'text-slate-400'
+                              }`}
+                            >
+                              {isCompleted ? 'Selesai' : isCurrent ? 'Aktif' : 'Berikutnya'}
+                            </span>
+                          </div>
+
+                          <p
+                            className={`mt-2.5 text-[13px] leading-snug ${
+                              isCompleted || isCurrent
+                                ? 'font-semibold text-[#0B1B31]'
+                                : 'font-medium text-slate-400'
+                            }`}
+                          >
+                            {stage.label}
+                          </p>
+                          <p
+                            className={`mt-0.5 text-[11.5px] leading-snug tabular-nums ${
+                              isCompleted || isCurrent ? 'text-slate-500' : 'text-slate-400'
+                            }`}
+                          >
+                            {subtitle}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ol>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 bg-[#FAFBFD] px-4 py-2.5 text-xs">
+                    <span className="text-slate-600">{stageSummaryNote}</span>
+                    {stageSummaryDate && (
+                      <span className="shrink-0 tabular-nums text-slate-400">
+                        Diperbarui {stageSummaryDate}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>);
+        })()}
       </Card>
 
       {appMode === 'management' && (<form onSubmit={handleSaveManagement} className="ct-card ct-card-pad space-y-6">
@@ -453,12 +577,12 @@ export const InfrastructureDetailView = () => {
           {tabs.map((tab) => {
             const isActive = activeTab === tab.key;
             return (<button key={tab.key} type="button" role="tab" aria-selected={isActive} onClick={() => setActiveTab(tab.key)} className={`relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-3 text-sm font-semibold transition-colors ${isActive ? 'text-[#0b1b31]' : 'text-slate-500 hover:text-[#0b1b31]'}`}>
-                <span className={isActive ? 'text-blue-600' : 'text-slate-400'}>{tab.icon}</span>
+                <span className={isActive ? 'text-[#0E2F5A]' : 'text-slate-400'}>{tab.icon}</span>
                 <span>{tab.label}</span>
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${isActive ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-500'}`}>
+                <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${isActive ? 'bg-[#0E2F5A]/10 text-[#0E2F5A]' : 'bg-slate-100 text-slate-500'}`}>
                   {tab.count}
                 </span>
-                {isActive && (<motion.span layoutId="infra-detail-tab-indicator" className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-blue-600" transition={{ type: 'spring', stiffness: 450, damping: 35 }}/>)}
+                {isActive && (<motion.span layoutId="infra-detail-tab-indicator" className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[#0E2F5A]" transition={{ type: 'spring', stiffness: 450, damping: 35 }}/>)}
               </button>);
         })}
         </div>
@@ -470,40 +594,89 @@ export const InfrastructureDetailView = () => {
                   <SectionHeading title="Linimasa Riwayat Infrastruktur" description="Catatan kronologis laporan warga, inspeksi teknis, dan perbaikan pada titik ini."/>
 
                   {sortedIncidents.length > 0 ? (<ol className="mt-5 space-y-0">
-                      {sortedIncidents.map((inc, index) => (<li key={inc.id} className="relative pb-6 pl-7 last:pb-0">
-                          {index < sortedIncidents.length - 1 && (<span aria-hidden="true" className="absolute bottom-0 left-[4px] top-6 w-px bg-slate-200"/>)}
-                          <span className={`absolute left-0 top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-white ${getTimelineDotColor(inc.type, inc.condition)}`}/>
+                      {sortedIncidents.map((inc, index) => (<li key={inc.id} className="relative pb-6 pl-6 last:pb-0">
+                          {index < sortedIncidents.length - 1 && (<span aria-hidden="true" className="absolute bottom-0 left-[3.5px] top-5 w-px bg-slate-200"/>)}
+                          <span aria-hidden="true" className={`absolute left-0 top-1.5 h-2 w-2 rounded-full ring-4 ring-white ${index === 0 ? 'bg-[#0E2F5A]' : 'bg-slate-300'}`}/>
 
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-[11px] font-medium tabular-nums text-slate-400">
-                                {formatDateId(inc.date)}
-                              </span>
-                              <Badge tone={inc.type === 'Perbaikan' ? 'green' : inc.type === 'Inspeksi' ? 'blue' : inc.condition === 'Rusak Berat' ? 'red' : 'amber'}>
-                                {inc.type}
-                              </Badge>
+                          <div className="rounded-xl border border-slate-200/80 bg-[#FAFBFD] p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[11.5px] font-medium tabular-nums text-slate-500">
+                                  {formatDateId(inc.date)}
+                                </span>
+                                <span className="inline-flex items-center rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                                  {inc.type}
+                                </span>
+                              </div>
+                              <StatusIndicator status={inc.resolutionStatus}/>
                             </div>
-                            <StatusIndicator status={inc.resolutionStatus} subtle/>
-                          </div>
 
-                          <h4 className="mt-1.5 text-sm font-semibold text-[#0b1b31]">
-                            {inc.title}
-                          </h4>
-                          <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                            {inc.description}
-                          </p>
-                          <p className="mt-2 text-[11px] text-slate-400">
-                            Pelapor: {inc.reporter}
-                          </p>
+                            <h4 className="mt-2.5 text-[14.5px] font-semibold leading-snug text-[#0B1B31]">
+                              {inc.title}
+                            </h4>
+                            <p className="mt-1 text-[13px] leading-relaxed text-slate-600">
+                              {inc.description}
+                            </p>
+                            {inc.followUpNote && (
+                              <p className="mt-2.5 border-t border-slate-200/75 pt-2.5 text-xs leading-relaxed text-[#0E2F5A]">
+                                <span className="font-semibold">Catatan petugas:</span> {inc.followUpNote}
+                              </p>
+                            )}
+                            <p className="mt-2.5 text-[11.5px] text-slate-400">
+                              Pelapor: <span className="font-medium text-slate-600">{inc.reporter}</span>
+                            </p>
+                          </div>
                         </li>))}
                     </ol>) : (<EmptyState icon={History} title="Belum ada catatan riwayat" description="Tambahkan laporan pertama untuk mulai melacak kondisi lokasi ini." className="mt-5"/>)}
                 </div>
 
                 <div className="lg:col-span-5">
-                  <div className="space-y-4 rounded-2xl border border-ct-border bg-slate-50/60 p-4 sm:p-5">
-                    <SectionHeading title="Perbandingan Bukti Visual" description="Geser pembatas untuk membandingkan kondisi sebelum dan sesudah penanganan."/>
+                  <div className="space-y-3.5 rounded-2xl border border-slate-200/90 bg-[#FAFBFD] p-4 sm:p-5">
+                    <SectionHeading
+                      title={item.afterPhotoUrl?.trim() ? 'Perbandingan Bukti Visual' : 'Dokumentasi Kondisi Awal'}
+                      description={
+                        item.afterPhotoUrl?.trim()
+                          ? 'Geser pembatas untuk membandingkan kondisi sebelum dan sesudah penanganan.'
+                          : 'Foto kondisi lapangan yang dikirim pelapor sebelum penanganan selesai.'
+                      }
+                    />
 
-                    {item.beforePhotoUrl ? (<BeforeAfterSlider beforeImage={item.beforePhotoUrl} afterImage={item.afterPhotoUrl} beforeLabel="Sebelum" afterLabel="Sesudah" resolutionStatus={item.resolutionStatus} enableInspect inspectTitle={item.name} className="aspect-[16/10] w-full"/>) : (<EmptyState icon={ImageOff} title="Belum ada foto dokumentasi" description="Unggah foto kondisi lapangan melalui formulir laporan atau panel pengelola." className="bg-white"/> )}
+                    {item.beforePhotoUrl?.trim() && item.afterPhotoUrl?.trim() ? (
+                      <BeforeAfterSlider
+                        beforeImage={item.beforePhotoUrl}
+                        afterImage={item.afterPhotoUrl}
+                        beforeLabel="Sebelum"
+                        afterLabel="Sesudah"
+                        resolutionStatus={item.resolutionStatus}
+                        enableInspect
+                        minimal
+                        inspectTitle={item.name}
+                        className="aspect-[16/10] w-full"
+                      />
+                    ) : item.beforePhotoUrl?.trim() ? (
+                      <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white">
+                        <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+                          <img
+                            src={item.beforePhotoUrl}
+                            alt={`Foto sebelum ${item.name}`}
+                            className="h-full w-full object-cover"
+                          />
+                          <span className="absolute left-3 top-3 rounded-md bg-[#0B1B31]/80 px-2.5 py-1 text-[11px] font-medium text-white">
+                            Foto Sebelum
+                          </span>
+                        </div>
+                        <div className="border-t border-slate-100 px-3.5 py-2.5 text-xs text-slate-500">
+                          Foto bukti sesudah akan ditampilkan setelah petugas menyelesaikan perbaikan.
+                        </div>
+                      </div>
+                    ) : (
+                      <EmptyState
+                        icon={ImageOff}
+                        title="Belum ada foto dokumentasi"
+                        description="Unggah foto kondisi lapangan melalui formulir laporan atau panel pengelola."
+                        className="bg-white"
+                      />
+                    )}
 
                     {comparisonCaption && (<p className="text-xs leading-relaxed text-slate-500">
                         {comparisonCaption}

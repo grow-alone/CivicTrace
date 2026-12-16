@@ -2,37 +2,31 @@ import React from 'react';
 import { cn } from '../utils/cn';
 
 const STATUS_STYLES = {
-  Baik: { bar: '#15803d', text: 'text-[#166534]' },
-  Selesai: { bar: '#15803d', text: 'text-[#166534]' },
-  'Rusak Ringan': { bar: '#d97706', text: 'text-[#92400e]' },
-  Diverifikasi: { bar: '#d97706', text: 'text-[#92400e]' },
-  'Dalam Penanganan': { bar: '#4f46e5', text: 'text-[#3730a3]' },
-  'Dalam Proses': { bar: '#1d5fd6', text: 'text-[#0e2f5a]' },
-  'Rusak Berat': { bar: '#dc2626', text: 'text-[#991b1b]' },
-  Dilaporkan: { bar: '#1d5fd6', text: 'text-[#0e2f5a]' },
-  Dihapus: { bar: '#dc2626', text: 'text-[#991b1b]' },
+  Baik: 'border-emerald-200/85 bg-[#F3FAF6] text-[#166534]',
+  Selesai: 'border-emerald-200/85 bg-[#F3FAF6] text-[#166534]',
+  'Rusak Ringan': 'border-amber-200/85 bg-[#FDFBF5] text-[#854D0E]',
+  Diverifikasi: 'border-[#0E2F5A]/20 bg-[#F2F6FB] text-[#0E2F5A]',
+  'Dalam Penanganan': 'border-[#0E2F5A]/30 bg-[#E8F0F8] text-[#0B1B31]',
+  'Dalam Proses': 'border-[#0E2F5A]/30 bg-[#E8F0F8] text-[#0B1B31]',
+  Dilaporkan: 'border-slate-200/95 bg-[#F8FAFC] text-slate-600',
+  'Rusak Berat': 'border-slate-300 bg-slate-100 text-[#0B1B31]',
+  Ditolak: 'border-slate-300 bg-slate-100 text-slate-700',
+  Dihapus: 'border-slate-200 bg-slate-100 text-slate-600',
 };
 
 export const StatusIndicator = ({ status, className }) => {
-  const style = STATUS_STYLES[status] ?? {
-    bar: '#64748b',
-    text: 'text-slate-700',
-  };
+  const toneClass =
+    STATUS_STYLES[status] ?? 'border-slate-200 bg-slate-50 text-slate-600';
 
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-2 whitespace-nowrap text-xs font-semibold tracking-[-0.01em]',
-        style.text,
+        'inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-[11.5px] font-medium leading-5 tracking-[-0.01em]',
+        toneClass,
         className,
       )}
     >
-      <span
-        aria-hidden="true"
-        className="h-3 w-[3px] shrink-0 rounded-full"
-        style={{ backgroundColor: style.bar }}
-      />
-      <span>{status}</span>
+      {status}
     </span>
   );
 };

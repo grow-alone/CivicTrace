@@ -4,23 +4,40 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node server/scripts/dev-all.js",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "server": "node server/index.js",
+    "server:dev": "node --watch server/index.js",
+    "dev:all": "node server/scripts/dev-all.js",
+    "db:migrate": "node server/scripts/migrate.js",
+    "seed:admin": "node server/scripts/seed-admin.js",
+    "test:server": "node --test server/tests/*.test.js",
+    "dev:web": "vite"
   },
   "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
     "clsx": "^2.1.1",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "express-rate-limit": "^8.7.6",
     "framer-motion": "^12.0.0",
+    "google-auth-library": "^11.4.0",
+    "helmet": "^9.0.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "recharts": "^2.15.1",
-    "tailwind-merge": "^3.0.1"
+    "tailwind-merge": "^3.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "^4.3.4",
+    "supertest": "^7.3.2",
     "tailwindcss": "^4.3.5",
     "vite": "^6.1.0"
   }

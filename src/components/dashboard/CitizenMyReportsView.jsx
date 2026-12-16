@@ -1,17 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ArrowRight,
   Calendar,
-  Check,
-  Clock,
-  Info,
-  List,
+  Eye,
+  ImageOff,
   MapPin,
-  MessageSquare,
+  Pencil,
   Search,
 } from 'lucide-react';
 import { formatTrackingCode, useCivic } from '../../context/CivicContext';
 import { StatusIndicator } from '../StatusIndicator';
+import { EditReportModal } from './EditReportModal';
 
 const STATUS_STEPS = ['Dilaporkan', 'Diverifikasi', 'Dalam Penanganan', 'Selesai'];
 
@@ -22,13 +20,6 @@ const STATUS_TABS = [
   { id: 'Dalam Penanganan', label: 'Dalam Penanganan' },
   { id: 'Selesai', label: 'Selesai' },
 ];
-
-const STATUS_HELPER_TEXT = {
-  Dilaporkan: 'Laporan Anda sudah masuk ke sistem dan sedang menunggu verifikasi petugas.',
-  Diverifikasi: 'Laporan telah diverifikasi petugas dan masuk daftar jadwal perbaikan.',
-  'Dalam Penanganan': 'Tim lapangan sedang melakukan perbaikan pada titik ini.',
-  Selesai: 'Penanganan telah selesai. Anda dapat memeriksa bukti hasil perbaikan.',
-};
 
 const MONTH_ID = {
   '01': 'Jan',
@@ -53,9 +44,10 @@ function formatDateId(iso) {
 }
 
 export function CitizenMyReportsView() {
-  const { items, myReports, deletedReports, authUser, openInfraDetail } = useCivic();
+  const { items, myReports, deletedReports, authUser, openInfraDetail, updateCitizenReport } = useCivic();
   const [statusFilter, setStatusFilter] = useState('all');
   const [query, setQuery] = useState('');
+  const [editingEntry, setEditingEntry] = useState(null);
 
   const myDeletedReports = useMemo(() => {
     const currentOwner = authUser?.identifier?.trim();
@@ -162,10 +154,10 @@ export function CitizenMyReportsView() {
 
   return (
     <div className="w-full space-y-5 pb-12">
-      {/* Exact Reference Filter Pill Tabs + Rounded Search Bar */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      {/* Unified Filter Toolbar */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 lg:flex-row lg:items-center lg:justify-between sm:p-4">
         <div
-          className="flex flex-wrap items-center gap-2"
+          className="ct-scroll flex max-w-full items-center gap-1 overflow-x-auto whitespace-nowrap rounded-lg border border-slate-200/90 bg-[#F4F6F9] p-1"
           role="tablist"
           aria-label="Filter status laporan saya"
         >
@@ -178,210 +170,221 @@ export function CitizenMyReportsView() {
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => setStatusFilter(tab.id)}
-                className={`inline-flex items-center gap-1 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs transition-colors ${
                   isActive
-                    ? 'bg-[#0E2F5A] text-white shadow-[0_2px_8px_rgba(14,47,90,0.2)]'
-                    : 'bg-[#E9EFF6] text-[#334155] hover:bg-[#DCE6F2] hover:text-[#0B1B31]'
+                    ? 'bg-white font-semibold text-[#0B1B31] ring-1 ring-slate-200/90 shadow-[0_1px_2px_rgba(11,27,49,0.06)]'
+                    : 'font-medium text-slate-500 hover:text-[#0B1B31]'
                 }`}
               >
                 <span>{tab.label}</span>
-                <span className={`tabular-nums ${isActive ? 'text-sky-100' : 'text-[#475569]'}`}>
-                  ({statusCounts[tab.id]})
+                <span className="tabular-nums text-[11px] text-slate-400">
+                  {statusCounts[tab.id]}
                 </span>
               </button>
             );
           })}
         </div>
 
-        <div className="relative w-full lg:w-[248px]">
+        <div className="relative w-full lg:w-64">
           <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
             aria-hidden="true"
           />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari laporan..."
+            placeholder="Cari laporan atau kode CT..."
             aria-label="Cari laporan"
-            className="w-full rounded-full border border-slate-200/90 bg-white py-2 pl-9 pr-4 text-xs text-[#0B1B31] shadow-[0_1px_2px_rgba(11,27,49,0.03)] placeholder:text-slate-400 focus:border-[#1D5FD6] focus:outline-none focus:ring-2 focus:ring-[#1D5FD6]/15"
+            className="ct-input !py-2 pl-9 !text-xs"
           />
         </div>
       </div>
 
-      {/* Report Cards or Clean Empty State */}
+      {/* Consistent 3-Per-Row Card Grid */}
       {displayedReports.length === 0 ? (
-        <div className="rounded-[18px] border border-slate-200/80 bg-white px-6 py-14 text-center shadow-[0_2px_10px_rgba(11,27,49,0.04)]">
-          <h2 className="text-base font-bold text-[#0B1B31]">
+        <div className="rounded-2xl border border-slate-200/90 bg-white px-6 py-14 text-center">
+          <h2 className="text-base font-semibold text-[#0B1B31]">
             {resolvedMyReports.length === 0
               ? 'Belum ada laporan yang Anda kirim'
               : 'Tidak ada laporan yang cocok dengan filter'}
           </h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500">
             {resolvedMyReports.length === 0
-              ? 'Laporan yang Anda kirim melalui menu Lapor Kerusakan akan otomatis tampil di sini lengkap dengan kode lacak dan progres 4 tahap.'
+              ? 'Laporan yang Anda kirim melalui menu Lapor Kerusakan akan otomatis tampil di sini lengkap dengan kode lacak dan progres penanganan.'
               : 'Coba ubah tab status atau kata kunci pencarian Anda.'}
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {displayedReports.map((entry) => {
             const { infra, incident, currentStatus } = entry;
-            const currentIdx = STATUS_STEPS.indexOf(currentStatus);
+            const currentIdx = Math.max(0, STATUS_STEPS.indexOf(currentStatus));
             const previewPhoto = incident.photoUrl || infra.beforePhotoUrl;
+            const canEdit =
+              !entry.isExternalLookup &&
+              currentStatus === 'Dilaporkan' &&
+              incident.verificationStatus !== 'accepted';
 
             return (
               <article
                 key={`${infra.id}-${incident.id}`}
-                className="overflow-hidden rounded-[18px] border border-slate-200/80 bg-white p-5 shadow-[0_2px_10px_rgba(11,27,49,0.04)] sm:p-6 space-y-5"
+                className="flex flex-col rounded-2xl border border-slate-200/90 bg-white transition-colors hover:border-slate-300"
               >
-                {/* Top Summary: Photo Left + Metadata Middle + Clean Status Text Right */}
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-                  {previewPhoto && (
+                {/* Clean 16:10 Photo Header */}
+                <div className="aspect-[16/10] w-full overflow-hidden rounded-t-2xl border-b border-slate-100 bg-slate-100">
+                  {previewPhoto ? (
                     <img
                       src={previewPhoto}
                       alt={`Foto laporan ${infra.name}`}
-                      className="h-44 w-full shrink-0 rounded-xl border border-slate-100 object-cover sm:h-[118px] sm:w-[154px]"
+                      loading="lazy"
+                      className="h-full w-full object-cover"
                     />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-slate-400">
+                      <ImageOff className="h-5 w-5" />
+                      <span className="text-xs">Tanpa foto bukti</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Structured Body with Bottom-Locked Progress & Location */}
+                <div className="flex flex-1 flex-col p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <StatusIndicator status={currentStatus} />
+                    <span className="font-mono text-[11.5px] font-medium text-slate-400 tabular-nums">
+                      {entry.trackingCode}
+                    </span>
+                  </div>
+
+                  <h2 className="mt-3 line-clamp-1 text-[15.5px] font-semibold leading-snug text-[#0B1B31]">
+                    {infra.name}
+                  </h2>
+
+                  <p className="mt-1 line-clamp-1 text-[13px] font-medium text-slate-700">
+                    {incident.title}
+                  </p>
+                  {incident.description && (
+                    <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-relaxed text-slate-500">
+                      {incident.description}
+                    </p>
                   )}
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 tabular-nums">
-                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                        <span>{formatDateId(incident.date)}</span>
-                      </span>
-
-                      <StatusIndicator status={currentStatus} />
+                  {/* Bottom-locked Progress & Location for Pixel-Identical Alignment */}
+                  <div className="mt-auto space-y-3.5 pt-4">
+                    {/* Compact 4-Stage Progress Bar */}
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                        <span className="font-medium text-slate-500">
+                          Tahap {currentIdx + 1} dari {STATUS_STEPS.length}
+                        </span>
+                        <span className="font-semibold text-[#0E2F5A]">{currentStatus}</span>
+                      </div>
+                      <div
+                        className="grid grid-cols-4 gap-1"
+                        role="progressbar"
+                        aria-valuenow={currentIdx + 1}
+                        aria-valuemin={1}
+                        aria-valuemax={STATUS_STEPS.length}
+                        aria-label={`Progres laporan: ${currentStatus}`}
+                      >
+                        {STATUS_STEPS.map((step, index) => (
+                          <span
+                            key={step}
+                            className={`h-1.5 rounded-full transition-colors ${
+                              index <= currentIdx ? 'bg-[#0E2F5A]' : 'bg-slate-200'
+                            }`}
+                          />
+                        ))}
+                      </div>
                     </div>
 
-                    <h2 className="mt-2 text-[19px] font-bold tracking-[-0.015em] text-[#0B1B31]">
-                      {infra.name}
-                    </h2>
-                    <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-slate-500">
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                      <span>
-                        {infra.address}, {infra.district} · {infra.category}
-                      </span>
-                    </p>
-
-                    <div className="mt-3 flex items-start gap-2 text-sm">
-                      <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                    <div className="flex items-start gap-2 border-t border-slate-100 pt-3 text-xs">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
                       <div className="min-w-0">
-                        <p className="text-[13px] font-semibold text-[#1E293B]">
-                          {incident.title}
-                        </p>
-                        <p className="mt-0.5 line-clamp-2 text-xs italic text-slate-500">
-                          {incident.description}
+                        <p className="truncate font-medium text-[#0B1B31]">{infra.address}</p>
+                        <p className="truncate text-[11.5px] text-slate-500">
+                          {infra.district} · {infra.category}
                         </p>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Connected Horizontal 4-Step Progress Bar (flat crisp circles, zero glow) */}
-                <div className="border-t border-slate-100 pt-4">
-                  <ol className="grid grid-cols-2 gap-3 sm:flex sm:items-center sm:justify-between">
-                    {STATUS_STEPS.map((step, index) => {
-                      const isCompleted =
-                        index < currentIdx || (index === currentIdx && step === 'Selesai');
-                      const isCurrent = index === currentIdx && step !== 'Selesai';
-                      return (
-                        <React.Fragment key={step}>
-                          <li className="flex shrink-0 items-center gap-2.5">
-                            <span
-                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums ${
-                                isCompleted
-                                  ? 'bg-emerald-600 text-white'
-                                  : isCurrent
-                                    ? 'bg-[#0E2F5A] text-white'
-                                    : 'border border-slate-200 bg-slate-50 text-slate-400'
-                              }`}
-                            >
-                              {isCompleted ? <Check className="h-3.5 w-3.5" /> : index + 1}
-                            </span>
-                            <span
-                              className={`text-xs ${
-                                isCompleted || isCurrent
-                                  ? 'font-semibold text-[#0B1B31]'
-                                  : 'font-medium text-slate-400'
-                              }`}
-                            >
-                              {step}
-                            </span>
-                          </li>
-                          {index < STATUS_STEPS.length - 1 && (
-                            <span
-                              aria-hidden="true"
-                              className={`mx-3 hidden h-[1.5px] flex-1 sm:block ${
-                                index < currentIdx
-                                  ? 'bg-emerald-500'
-                                  : index === currentIdx
-                                    ? 'bg-[#0E2F5A]/30'
-                                    : 'bg-slate-200'
-                              }`}
-                            />
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                  </ol>
-                </div>
+                {/* Clean Card Footer */}
+                <div className="flex items-center justify-between gap-2 rounded-b-2xl border-t border-slate-100 bg-[#FAFBFD] px-5 py-3">
+                  <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-slate-500">
+                    <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                    <span>{formatDateId(incident.date)}</span>
+                  </span>
 
-                {/* Clean Integrated Footer Row (zero nested box-in-box) */}
-                <div className="flex flex-col gap-3 border-t border-slate-100 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                    <span className="inline-flex items-center gap-1.5 text-slate-600">
-                      <Info className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                      <span>{STATUS_HELPER_TEXT[currentStatus]}</span>
-                    </span>
-                    <span className="inline-flex shrink-0 items-center gap-1 text-slate-400 tabular-nums">
-                      <Clock className="h-3.5 w-3.5" />
-                      <span>{formatDateId(infra.lastUpdated)}</span>
-                    </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingEntry(entry)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0E2F5A] transition-colors hover:border-[#0E2F5A]/40 hover:bg-slate-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openInfraDetail(infra.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0B1B31] transition-colors hover:border-slate-300 hover:bg-slate-50"
+                    >
+                      <Eye className="h-3.5 w-3.5 text-slate-500" />
+                      <span>Detail</span>
+                    </button>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => openInfraDetail(infra.id)}
-                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0B1B31] transition-colors hover:bg-slate-50"
-                  >
-                    <List className="h-3.5 w-3.5 text-slate-500" />
-                    <span>Detail &amp; Linimasa</span>
-                    <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-                  </button>
                 </div>
               </article>
             );
           })}
         </div>
       )}
+
       {/* Transparent Notice if any of the user's reports were removed by an admin */}
       {myDeletedReports.length > 0 && statusFilter === 'all' && (
         <section className="space-y-3 pt-2">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
-            Laporan yang Dibatalkan / Dihapus Pengelola
+          <h3 className="text-xs font-semibold text-slate-600">
+            Laporan yang dibatalkan pengelola
           </h3>
-          {myDeletedReports.map((entry) => (
-            <article
-              key={entry.id}
-              className="rounded-[18px] border border-red-200/80 bg-white p-5 shadow-[0_2px_10px_rgba(11,27,49,0.03)]"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-500 tabular-nums">
-                  {formatDateId(entry.reportedDate)} · {entry.district} · {entry.category}
-                </span>
-                <StatusIndicator status="Dihapus" />
-              </div>
-              <h4 className="mt-1.5 text-base font-bold text-[#0B1B31]">{entry.name}</h4>
-              <p className="mt-1 text-xs text-slate-600">{entry.originalTitle}</p>
-              <div className="mt-3 rounded-xl border border-red-100 bg-red-50/60 px-4 py-3 text-xs text-red-900">
-                <span className="font-semibold">Alasan pengelola ({entry.reasonCategory}): </span>
-                <span>{entry.reason}</span>
-              </div>
-            </article>
-          ))}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {myDeletedReports.map((entry) => (
+              <article
+                key={entry.id}
+                className="flex flex-col rounded-2xl border border-red-200/80 bg-white p-5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <StatusIndicator status="Dihapus" />
+                  <span className="text-xs tabular-nums text-slate-400">
+                    {formatDateId(entry.reportedDate)}
+                  </span>
+                </div>
+                <h4 className="mt-2.5 text-[15px] font-semibold text-[#0B1B31]">{entry.name}</h4>
+                <p className="mt-1 text-xs text-slate-600">{entry.originalTitle}</p>
+                <div className="mt-auto pt-3">
+                  <div className="rounded-lg border border-red-100 bg-red-50/60 px-3 py-2.5 text-xs text-red-900">
+                    <span className="font-semibold">Alasan ({entry.reasonCategory}): </span>
+                    <span>{entry.reason}</span>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
         </section>
+      )}
+
+      {editingEntry && (
+        <EditReportModal
+          entry={editingEntry}
+          onClose={() => setEditingEntry(null)}
+          onSave={(patch) =>
+            updateCitizenReport(editingEntry.infra.id, editingEntry.incident.id, patch)
+          }
+        />
       )}
     </div>
   );

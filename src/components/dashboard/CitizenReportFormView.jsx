@@ -3,16 +3,13 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   AlertCircle,
-  Building2,
   Camera,
   Check,
-  CheckCircle2,
   ChevronRight,
   Copy,
   Crosshair,
   Eye,
   MapPin,
-  Send,
   Trash2,
 } from 'lucide-react';
 import { useCivic } from '../../context/CivicContext';
@@ -26,13 +23,24 @@ import {
 const BANJAR_CENTER = [-7.3705, 108.5345];
 const CATEGORIES = ['Jalan', 'Jembatan', 'Drainase', 'Lampu Jalan', 'Trotoar'];
 const CONDITIONS = [
-  { id: 'Rusak Ringan', label: 'Rusak Ringan', note: 'Masih dapat dilalui namun mulai mengganggu', dot: 'bg-amber-500' },
-  { id: 'Rusak Berat', label: 'Rusak Berat', note: 'Berbahaya dan memerlukan penanganan segera', dot: 'bg-red-500' },
+  {
+    id: 'Rusak Ringan',
+    label: 'Rusak Ringan',
+    note: 'Masih dapat dilalui namun mulai mengganggu aktivitas warga.',
+  },
+  {
+    id: 'Rusak Berat',
+    label: 'Rusak Berat',
+    note: 'Berbahaya bagi pengguna jalan dan perlu penanganan segera.',
+  },
 ];
 
 function getTodayIso() {
   return new Date().toISOString().slice(0, 10);
 }
+
+const INPUT_CLASS =
+  'w-full rounded-lg border border-slate-200/95 bg-white px-3.5 py-2.5 text-sm text-[#0B1B31] placeholder:text-slate-400 transition-colors focus:border-[#0E2F5A] focus:outline-none focus:ring-2 focus:ring-[#0E2F5A]/10';
 
 export function CitizenReportFormView() {
   const { authUser, addIncidentReport, setActiveTab, openInfraDetail } = useCivic();
@@ -54,11 +62,16 @@ export function CitizenReportFormView() {
   const [locating, setLocating] = useState(false);
   const [locationNotice, setLocationNotice] = useState('');
   const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [submittedReceipt, setSubmittedReceipt] = useState(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
   const receiptRef = useRef(null);
   const fileInputRef = useRef(null);
+  const locationInputRef = useRef(null);
+  const titleInputRef = useRef(null);
+  const descInputRef = useRef(null);
+  const photoSectionRef = useRef(null);
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markerRef = useRef(null);
@@ -89,9 +102,9 @@ export function CitizenReportFormView() {
 
     const pinIcon = L.divIcon({
       className: 'civic-picker-pin',
-      html: `<div style="width:22px;height:22px;border-radius:9999px;background:#1D5FD6;border:3px solid #FFFFFF;box-shadow:0 4px 12px rgba(15,35,66,0.35);"></div>`,
-      iconSize: [22, 22],
-      iconAnchor: [11, 11],
+      html: `<div style="width:20px;height:20px;border-radius:9999px;background:#0E2F5A;border:3px solid #FFFFFF;box-shadow:0 3px 10px rgba(11,27,49,0.32);"></div>`,
+      iconSize: [20, 20],
+      iconAnchor: [10, 10],
     });
 
     const marker = L.marker([lat, lng], { icon: pinIcon, draggable: true }).addTo(map);
@@ -171,6 +184,12 @@ export function CitizenReportFormView() {
       return;
     }
     setFormError('');
+    setFieldErrors((prev) => {
+      if (!prev.photoUrl) return prev;
+      const next = { ...prev };
+      delete next.photoUrl;
+      return next;
+    });
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -195,24 +214,62 @@ export function CitizenReportFormView() {
     setPhotoName('');
     setLocationNotice('');
     setFormError('');
+    setFieldErrors({});
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const clearFieldError = (key) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
   };
 
   const handleSubmit = (event) => {
     event.preventDefault();
     setFormError('');
 
+    const nextErrors = {};
     if (!locationName.trim()) {
-      setFormError('Nama jalan atau tempat wajib diisi.');
-      return;
+      nextErrors.locationName = 'Nama jalan atau tempat wajib diisi.';
     }
     if (!title.trim()) {
-      setFormError('Judul singkat kerusakan wajib diisi.');
-      return;
+      nextErrors.title = 'Judul singkat kerusakan wajib diisi.';
     }
     if (!description.trim()) {
-      setFormError('Deskripsi kondisi kerusakan wajib diisi.');
+      nextErrors.description = 'Keterangan kondisi kerusakan wajib diisi.';
+    }
+    if (!photoUrl) {
+      nextErrors.photoUrl = 'Foto bukti lapangan wajib diunggah sebelum mengirim laporan.';
+    }
+
+    const missingKeys = Object.keys(nextErrors);
+    if (missingKeys.length > 0) {
+      setFieldErrors(nextErrors);
+      const firstKey = missingKeys[0];
+      setFormError(nextErrors[firstKey]);
+
+      const refMap = {
+        locationName: locationInputRef,
+        title: titleInputRef,
+        description: descInputRef,
+        photoUrl: photoSectionRef,
+      };
+      const targetEl = refMap[firstKey]?.current;
+      if (targetEl) {
+        window.requestAnimationFrame(() => {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (typeof targetEl.focus === 'function') {
+            targetEl.focus({ preventScroll: true });
+          }
+        });
+      }
       return;
     }
+
+    setFieldErrors({});
 
     const result = addIncidentReport({
       existingInfraId: 'new',
@@ -256,41 +313,44 @@ export function CitizenReportFormView() {
 
   return (
     <div className="w-full space-y-5 pb-12">
-      {/* Two-Band Confirmation Receipt Card (shows right after submitting) */}
+      {/* Confirmation Receipt Sheet */}
       {submittedReceipt && (
         <section
           ref={receiptRef}
           role="status"
-          className="overflow-hidden rounded-[18px] border border-blue-200/80 bg-white shadow-[0_4px_18px_rgba(29,95,214,0.06)]"
+          className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-[#F2F7FE] px-5 py-4">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
-                <CheckCircle2 className="h-5 w-5" />
-              </span>
-              <div>
-                <h2 className="text-sm font-bold text-[#0B1B31]">Laporan berhasil dikirim!</h2>
-                <p className="text-xs text-slate-600">
-                  Laporan untuk <strong className="text-[#0B1B31]">{submittedReceipt.locationName}</strong> sudah masuk ke sistem.
-                </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-[#F8FAFC] px-5 py-4 sm:px-6">
+            <div>
+              <div className="flex items-center gap-2">
+                <StatusIndicator status="Dilaporkan" />
+                <span className="text-xs text-slate-400">·</span>
+                <span className="text-xs font-medium text-emerald-700">Laporan tercatat</span>
               </div>
+              <p className="mt-1 text-sm text-slate-600">
+                Laporan untuk{' '}
+                <strong className="font-semibold text-[#0B1B31]">
+                  {submittedReceipt.locationName}
+                </strong>{' '}
+                telah masuk ke antrean verifikasi.
+              </p>
             </div>
 
             <button
               type="button"
               onClick={() => openInfraDetail(submittedReceipt.infraId)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0B1B31] transition-colors hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0B1B31] transition-colors hover:bg-slate-50"
             >
               <Eye className="h-3.5 w-3.5 text-slate-500" />
-              <span>Lihat Detail</span>
+              <span>Lihat detail</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-            <div className="flex items-center justify-between gap-3 px-5 py-3.5">
+          <div className="grid grid-cols-1 divide-y divide-slate-200/80 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+            <div className="flex items-center justify-between gap-3 px-5 py-3.5 sm:px-6">
               <div>
-                <span className="block text-[11px] font-medium text-slate-500">Kode Lacak</span>
-                <span className="font-mono text-base font-bold tracking-wide text-[#0B1B31]">
+                <span className="block text-[11px] font-medium text-slate-500">Kode lacak</span>
+                <span className="font-mono text-base font-semibold tracking-wide text-[#0B1B31] tabular-nums">
                   {submittedReceipt.trackingCode}
                 </span>
               </div>
@@ -298,7 +358,7 @@ export function CitizenReportFormView() {
                 type="button"
                 onClick={handleCopyCode}
                 aria-label="Salin kode lacak"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-[#0B1B31] hover:bg-slate-100"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0B1B31] transition-colors hover:bg-slate-50"
               >
                 {copiedCode ? (
                   <>
@@ -317,12 +377,14 @@ export function CitizenReportFormView() {
             <button
               type="button"
               onClick={() => setActiveTab('my-reports')}
-              className="flex items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-slate-50"
+              className="flex items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-slate-50 sm:px-6"
             >
               <div>
-                <StatusIndicator status="Dalam Proses" />
-                <span className="mt-1 block text-xs text-slate-500">
-                  Sedang ditinjau oleh petugas terkait · Klik untuk pantau status
+                <span className="block text-[13px] font-semibold text-[#0B1B31]">
+                  Pantau progres laporan
+                </span>
+                <span className="mt-0.5 block text-xs text-slate-500">
+                  Buka halaman Status Laporan Saya
                 </span>
               </div>
               <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
@@ -334,57 +396,73 @@ export function CitizenReportFormView() {
       {formError && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="flex items-center gap-2.5 rounded-xl border border-red-200/90 bg-red-50/80 px-4 py-3 text-sm text-red-700"
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{formError}</span>
         </div>
       )}
 
-      {/* Structured Full-Width Report Cards aligned 100% flush with CitizenHeroBanner */}
+      {/* Single Cohesive Document Sheet — Quiet Chrome, Left-Title / Right-Control Proportions */}
       <form
         id="citizen-report-form"
         onSubmit={handleSubmit}
-        className="scroll-mt-20 space-y-5"
+        className="scroll-mt-20 overflow-hidden rounded-2xl border border-slate-200/90 bg-white divide-y divide-slate-200/80"
       >
-        {/* Card 1: Lokasi Kerusakan */}
-        <section className="rounded-[18px] border border-slate-200/80 bg-white p-5 shadow-[0_2px_10px_rgba(11,27,49,0.04)] sm:p-6 space-y-4">
-          <div className="flex items-center gap-2">
-            <MapPin className="h-4 w-4 text-[#0E2F5A]" />
-            <h2 className="text-base font-bold text-[#0B1B31]">
-              Lokasi Kerusakan <span className="text-red-500">*</span>
+        {/* Section 1: Lokasi Kerusakan */}
+        <section className="grid grid-cols-1 gap-5 p-5 sm:p-7 lg:grid-cols-12 lg:gap-8">
+          <div className="lg:col-span-4">
+            <h2 className="text-[15px] font-semibold tracking-tight text-[#0B1B31]">
+              Lokasi kerusakan
             </h2>
+            <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
+              Tuliskan nama ruas jalan atau tempat di wilayah Kota Banjar agar mudah ditemukan petugas.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="cf-loc" className="mb-1.5 block text-xs font-medium text-slate-600">
-                Nama Jalan / Tempat
-              </label>
-              <div className="relative">
-                <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <div className="space-y-4 lg:col-span-8">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="cf-loc"
+                  className="mb-1.5 block text-xs font-medium text-slate-700"
+                >
+                  Nama jalan atau tempat <span className="text-red-500">*</span>
+                </label>
                 <input
+                  ref={locationInputRef}
                   id="cf-loc"
                   type="text"
                   value={locationName}
-                  onChange={(e) => setLocationName(e.target.value)}
-                  placeholder="Contoh: Jl. Letjen Suwarto KM 2"
-                  className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-[#0B1B31] placeholder:text-slate-400 focus:border-[#1D5FD6] focus:outline-none focus:ring-2 focus:ring-[#1D5FD6]/15"
+                  onChange={(e) => {
+                    setLocationName(e.target.value);
+                    clearFieldError('locationName');
+                  }}
+                  placeholder="Mis. Jl. Letjen Suwarto KM 2"
+                  aria-invalid={Boolean(fieldErrors.locationName)}
+                  className={`${INPUT_CLASS} ${
+                    fieldErrors.locationName ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-red-100' : ''
+                  }`}
                 />
+                {fieldErrors.locationName && (
+                  <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">
+                    {fieldErrors.locationName}
+                  </p>
+                )}
               </div>
-            </div>
 
-            <div>
-              <label htmlFor="cf-dist" className="mb-1.5 block text-xs font-medium text-slate-600">
-                Kecamatan
-              </label>
-              <div className="relative">
-                <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <div>
+                <label
+                  htmlFor="cf-dist"
+                  className="mb-1.5 block text-xs font-medium text-slate-700"
+                >
+                  Kecamatan
+                </label>
                 <select
                   id="cf-dist"
                   value={district}
                   onChange={(e) => setDistrict(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-[#0B1B31] focus:border-[#1D5FD6] focus:outline-none focus:ring-2 focus:ring-[#1D5FD6]/15"
+                  className={INPUT_CLASS}
                 >
                   {BANJAR_DISTRICTS.map((d) => (
                     <option key={d} value={d}>
@@ -394,161 +472,242 @@ export function CitizenReportFormView() {
                 </select>
               </div>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end">
-            <div>
-              <label htmlFor="cf-addr" className="mb-1.5 block text-xs font-medium text-slate-600">
-                Patokan Tambahan (Opsional)
-              </label>
-              <input
-                id="cf-addr"
-                type="text"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                placeholder="Contoh: Depan Pasar Banjar"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-[#0B1B31] placeholder:text-slate-400 focus:border-[#1D5FD6] focus:outline-none focus:ring-2 focus:ring-[#1D5FD6]/15"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pb-0.5">
-              <button
-                type="button"
-                onClick={() => setShowMapPicker((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#D4E2F4] bg-[#F2F7FE] px-4 py-2 text-xs font-semibold text-[#144382] transition-colors hover:bg-[#E4EFFD]"
-              >
-                <MapPin className="h-3.5 w-3.5" />
-                <span>{showMapPicker ? 'Sembunyikan Peta' : 'Tandai di Peta Kota Banjar'}</span>
-              </button>
-
-              {showMapPicker && (
-                <button
-                  type="button"
-                  onClick={handleUseGps}
-                  disabled={locating}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
+              <div className="sm:col-span-7">
+                <label
+                  htmlFor="cf-addr"
+                  className="mb-1.5 block text-xs font-medium text-slate-700"
                 >
-                  <Crosshair className="h-3.5 w-3.5 text-[#1D5FD6]" />
-                  <span>{locating ? 'Mendeteksi...' : 'Gunakan GPS'}</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {locationNotice && (
-            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800">
-              {locationNotice}
-            </p>
-          )}
-
-          {showMapPicker && (
-            <div className="relative z-0 isolate overflow-hidden rounded-xl border border-slate-200">
-              <div ref={mapContainerRef} className="h-[240px] w-full" />
-              <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3.5 py-2 text-[11px] text-slate-500">
-                <span>Klik atau geser pin biru di wilayah Kota Banjar</span>
-                <span className="font-mono tabular-nums">
-                  {lat.toFixed(5)}, {lng.toFixed(5)}
-                </span>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Card 2: Kategori & Kondisi */}
-        <section className="rounded-[18px] border border-slate-200/80 bg-white p-5 shadow-[0_2px_10px_rgba(11,27,49,0.04)] sm:p-6 space-y-5">
-          <div>
-            <h2 className="text-base font-bold text-[#0B1B31]">
-              Jenis &amp; Tingkat Kerusakan <span className="text-red-500">*</span>
-            </h2>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {CATEGORIES.map((cat) => {
-                const active = category === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategory(cat)}
-                    aria-pressed={active}
-                    className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'bg-[#0E2F5A] text-white shadow-[0_2px_8px_rgba(14,47,90,0.18)]'
-                        : 'bg-[#E9EFF6] text-[#334155] hover:bg-[#DCE6F2] hover:text-[#0B1B31]'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {CONDITIONS.map((opt) => {
-              const active = condition === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setCondition(opt.id)}
-                  aria-pressed={active}
-                  className={`rounded-xl border px-4 py-3 text-left transition-colors ${
-                    active
-                      ? 'border-[#1D5FD6] bg-[#F2F7FE]'
-                      : 'border-slate-200 bg-white hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#0B1B31]">
-                    <span className={`h-2 w-2 rounded-full ${opt.dot}`} aria-hidden="true" />
-                    <span>{opt.label}</span>
-                  </span>
-                  <span className="mt-0.5 block text-xs text-slate-500">{opt.note}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Card 3: Detail & Foto */}
-        <section className="rounded-[18px] border border-slate-200/80 bg-white p-5 shadow-[0_2px_10px_rgba(11,27,49,0.04)] sm:p-6 space-y-4">
-          <h2 className="text-base font-bold text-[#0B1B31]">
-            Detail &amp; Foto Lapangan <span className="text-red-500">*</span>
-          </h2>
-
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            <div className="space-y-4 lg:col-span-7">
-              <div>
-                <label htmlFor="cf-title" className="mb-1.5 block text-xs font-medium text-slate-600">
-                  Judul Singkat
+                  Patokan tambahan <span className="font-normal text-slate-400">(opsional)</span>
                 </label>
                 <input
-                  id="cf-title"
+                  id="cf-addr"
                   type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Contoh: Lubang berdiameter 40 cm di lajur kanan"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-[#0B1B31] placeholder:text-slate-400 focus:border-[#1D5FD6] focus:outline-none focus:ring-2 focus:ring-[#1D5FD6]/15"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Mis. Depan Pasar Banjar"
+                  className={INPUT_CLASS}
                 />
               </div>
 
-              <div>
-                <label htmlFor="cf-desc" className="mb-1.5 block text-xs font-medium text-slate-600">
-                  Keterangan Kondisi
-                </label>
-                <textarea
-                  id="cf-desc"
-                  rows={4}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Jelaskan kondisi lapangan dan dampaknya bagi warga atau pengendara..."
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-[#0B1B31] placeholder:text-slate-400 focus:border-[#1D5FD6] focus:outline-none focus:ring-2 focus:ring-[#1D5FD6]/15"
-                />
+              <div className="flex flex-wrap items-center gap-2 sm:col-span-5 sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowMapPicker((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-xs font-medium transition-colors ${
+                    showMapPicker
+                      ? 'border-[#0E2F5A] bg-[#0E2F5A] text-white'
+                      : 'border-slate-200 bg-white text-[#0B1B31] hover:bg-slate-50'
+                  }`}
+                >
+                  <MapPin className="h-3.5 w-3.5 shrink-0" />
+                  <span>{showMapPicker ? 'Tutup peta' : 'Pilih titik di peta'}</span>
+                </button>
+
+                {showMapPicker && (
+                  <button
+                    type="button"
+                    onClick={handleUseGps}
+                    disabled={locating}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    <Crosshair className="h-3.5 w-3.5 text-slate-500" />
+                    <span>{locating ? 'Mendeteksi...' : 'GPS'}</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="lg:col-span-5">
-              <p className="mb-1.5 text-xs font-medium text-slate-600">
-                Foto Bukti Lapangan (Opsional)
+            {locationNotice && (
+              <p className="rounded-lg border border-amber-200/90 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-800">
+                {locationNotice}
               </p>
+            )}
+
+            {showMapPicker && (
+              <div className="relative z-0 isolate overflow-hidden rounded-xl border border-slate-200">
+                <div ref={mapContainerRef} className="h-[240px] w-full" />
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-[#F8FAFC] px-3.5 py-2 text-[11px] text-slate-500">
+                  <span>Klik atau geser pin di dalam wilayah Kota Banjar</span>
+                  <span className="font-mono tabular-nums text-slate-600">
+                    {lat.toFixed(5)}, {lng.toFixed(5)}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Section 2: Jenis & Tingkat Kerusakan */}
+        <section className="grid grid-cols-1 gap-5 p-5 sm:p-7 lg:grid-cols-12 lg:gap-8">
+          <div className="lg:col-span-4">
+            <h2 className="text-[15px] font-semibold tracking-tight text-[#0B1B31]">
+              Jenis &amp; tingkat kerusakan
+            </h2>
+            <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
+              Tentukan jenis fasilitas umum serta tingkat urgensi kondisi di lapangan.
+            </p>
+          </div>
+
+          <div className="space-y-5 lg:col-span-8">
+            {/* Kategori Infrastruktur — Tactile Segmented Control */}
+            <div>
+              <span className="mb-2 block text-xs font-medium text-slate-700">
+                Kategori fasilitas <span className="text-red-500">*</span>
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Kategori fasilitas"
+                className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200/90 bg-[#F4F6F9] p-1 sm:grid-cols-5"
+              >
+                {CATEGORIES.map((cat) => {
+                  const active = category === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setCategory(cat)}
+                      className={`rounded-md px-3 py-2 text-center text-[13px] transition-colors ${
+                        active
+                          ? 'bg-white font-semibold text-[#0B1B31] ring-1 ring-slate-200/90 shadow-[0_1px_2px_rgba(11,27,49,0.06)]'
+                          : 'font-medium text-slate-600 hover:text-[#0B1B31]'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Tingkat Kerusakan — Clean Joined Hairline Radio Selector (zero colored dots, zero blue glow) */}
+            <div>
+              <span className="mb-2 block text-xs font-medium text-slate-700">
+                Tingkat kerusakan <span className="text-red-500">*</span>
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Tingkat kerusakan"
+                className="grid grid-cols-1 divide-y divide-slate-200/85 overflow-hidden rounded-lg border border-slate-200/95 bg-white sm:grid-cols-2 sm:divide-x sm:divide-y-0"
+              >
+                {CONDITIONS.map((opt) => {
+                  const active = condition === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setCondition(opt.id)}
+                      className={`flex items-start gap-3 px-4 py-3.5 text-left transition-colors ${
+                        active ? 'bg-[#F8FAFC]' : 'bg-white hover:bg-slate-50/70'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-colors ${
+                          active
+                            ? 'border-[5px] border-[#0E2F5A] bg-white'
+                            : 'border border-slate-300 bg-white'
+                        }`}
+                      />
+                      <span className="min-w-0">
+                        <span
+                          className={`block text-[13.5px] leading-snug ${
+                            active ? 'font-semibold text-[#0B1B31]' : 'font-medium text-slate-700'
+                          }`}
+                        >
+                          {opt.label}
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
+                          {opt.note}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 3: Detail & Dokumentasi */}
+        <section className="grid grid-cols-1 gap-5 p-5 sm:p-7 lg:grid-cols-12 lg:gap-8">
+          <div className="lg:col-span-4">
+            <h2 className="text-[15px] font-semibold tracking-tight text-[#0B1B31]">
+              Detail &amp; foto lapangan
+            </h2>
+            <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
+              Jelaskan kondisi kerusakan secara ringkas dan lampirkan foto kondisi asli di lapangan.
+            </p>
+          </div>
+
+          <div className="space-y-4 lg:col-span-8">
+            <div>
+              <label
+                htmlFor="cf-title"
+                className="mb-1.5 block text-xs font-medium text-slate-700"
+              >
+                Judul singkat <span className="text-red-500">*</span>
+              </label>
+              <input
+                ref={titleInputRef}
+                id="cf-title"
+                type="text"
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  clearFieldError('title');
+                }}
+                placeholder="Mis. Lubang berdiameter 40 cm di lajur kanan"
+                aria-invalid={Boolean(fieldErrors.title)}
+                className={`${INPUT_CLASS} ${
+                  fieldErrors.title ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-red-100' : ''
+                }`}
+              />
+              {fieldErrors.title && (
+                <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">
+                  {fieldErrors.title}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="cf-desc"
+                className="mb-1.5 block text-xs font-medium text-slate-700"
+              >
+                Keterangan kondisi <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                ref={descInputRef}
+                id="cf-desc"
+                rows={4}
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  clearFieldError('description');
+                }}
+                placeholder="Jelaskan kondisi lapangan dan dampaknya bagi warga atau pengendara..."
+                aria-invalid={Boolean(fieldErrors.description)}
+                className={`${INPUT_CLASS} ${
+                  fieldErrors.description ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-red-100' : ''
+                }`}
+              />
+              {fieldErrors.description && (
+                <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">
+                  {fieldErrors.description}
+                </p>
+              )}
+            </div>
+
+            <div ref={photoSectionRef} tabIndex={-1} className="outline-none">
+              <span className="mb-1.5 block text-xs font-medium text-slate-700">
+                Foto bukti lapangan <span className="text-red-500">*</span>
+              </span>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -558,19 +717,19 @@ export function CitizenReportFormView() {
               />
 
               {photoUrl ? (
-                <div className="space-y-2.5">
+                <div className="overflow-hidden rounded-lg border border-slate-200 bg-[#F8FAFC]">
                   <img
                     src={photoUrl}
                     alt="Pratinjau foto"
-                    className="aspect-[16/10] w-full rounded-xl border border-slate-200 object-cover"
+                    className="aspect-[16/9] max-h-[240px] w-full object-cover"
                   />
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="truncate text-slate-500">{photoName || 'Foto terlampir'}</span>
-                    <div className="flex items-center gap-3">
+                  <div className="flex items-center justify-between gap-3 border-t border-slate-200/80 bg-white px-3.5 py-2.5 text-xs">
+                    <span className="truncate text-slate-600">{photoName || 'Foto terlampir'}</span>
+                    <div className="flex shrink-0 items-center gap-3">
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="font-semibold text-[#1D5FD6] hover:text-[#0B1B31]"
+                        className="font-medium text-[#0E2F5A] hover:underline"
                       >
                         Ganti
                       </button>
@@ -579,8 +738,9 @@ export function CitizenReportFormView() {
                         onClick={() => {
                           setPhotoUrl('');
                           setPhotoName('');
+                          if (fileInputRef.current) fileInputRef.current.value = '';
                         }}
-                        className="inline-flex items-center gap-1 font-semibold text-red-600 hover:text-red-700"
+                        className="inline-flex items-center gap-1 font-medium text-red-600 hover:text-red-700"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         <span>Hapus</span>
@@ -597,36 +757,48 @@ export function CitizenReportFormView() {
                     e.preventDefault();
                     handlePhotoSelect(e.dataTransfer.files?.[0]);
                   }}
-                  className="flex h-[172px] w-full flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-[#F8FAFC] px-4 text-center transition-colors hover:border-[#1D5FD6] hover:bg-[#F2F7FE]"
+                  className={`flex w-full items-center justify-between gap-4 rounded-lg border border-dashed px-4 py-4 text-left transition-colors ${
+                    !photoUrl && (fieldErrors.photoUrl || formError.toLowerCase().includes('foto'))
+                      ? 'border-red-400 bg-red-50/40 hover:border-red-500'
+                      : 'border-slate-300 bg-[#F8FAFC] hover:border-[#0E2F5A]/50 hover:bg-slate-50'
+                  }`}
                 >
-                  <Camera className="h-5 w-5 text-[#1D5FD6]" />
-                  <span className="mt-2 text-xs font-semibold text-[#0B1B31]">
-                    Pilih foto atau seret ke sini
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600">
+                      <Camera className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <span className="block text-[13px] font-medium text-[#0B1B31]">
+                        Unggah atau seret foto kondisi lapangan
+                      </span>
+                      <span className="mt-0.5 block text-xs text-slate-500">
+                        Format JPG, PNG, atau WebP · Maksimal 5 MB
+                      </span>
+                    </div>
+                  </div>
+                  <span className="hidden shrink-0 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#0B1B31] sm:inline-block">
+                    Pilih berkas
                   </span>
-                  <span className="mt-0.5 text-[11px] text-slate-500">JPG / PNG · Maks 5 MB</span>
                 </button>
+              )}
+              {fieldErrors.photoUrl && (
+                <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">
+                  {fieldErrors.photoUrl}
+                </p>
               )}
             </div>
           </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <button
-              type="button"
-              onClick={handleReset}
-              className="text-xs font-semibold text-slate-500 hover:text-[#0B1B31]"
-            >
-              Kosongkan formulir
-            </button>
-
-            <button
-              type="submit"
-              className="inline-flex items-center gap-2 rounded-full bg-[#0E2F5A] px-6 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(14,47,90,0.2)] transition-colors hover:bg-[#092140]"
-            >
-              <Send className="h-4 w-4" />
-              <span>Kirim Laporan</span>
-            </button>
-          </div>
         </section>
+
+        {/* Unified Action Footer Bar */}
+        <div className="flex items-center justify-end bg-[#FAFBFD] px-5 py-4 sm:px-7">
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center rounded-lg bg-[#0E2F5A] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#092140]"
+          >
+            Kirim laporan
+          </button>
+        </div>
       </form>
     </div>
   );

@@ -260,9 +260,15 @@ export const HeroSection = () => {
 
       <div className="ct-container relative z-10 -mt-20 sm:-mt-30 lg:-mt-40">
         <div className="mx-auto flex max-w-6xl flex-col items-center text-center">
+          <motion.div {...fadeUp(0)}>
+            <span className="inline-flex items-center rounded-full border border-slate-200 bg-white/90 px-4 py-1.5 text-sm font-semibold text-slate-600 shadow-xs">
+              Platform Pelaporan Jalan Rusak Kota Banjar Patroman
+            </span>
+          </motion.div>
+
           <motion.h1
-            {...fadeUp(0)}
-            className="text-4xl font-bold leading-[1.08] tracking-[-0.025em] text-[#0b1b31] sm:text-5xl md:text-6xl lg:whitespace-nowrap lg:text-[54px]"
+            {...fadeUp(0.06)}
+            className="mt-10 text-[30px] font-extrabold leading-[1.1] tracking-[-0.03em] text-[#0b1b31] sm:text-[38px] lg:whitespace-nowrap lg:text-[clamp(36px,3.9vw,52px)]"
           >
             Satu lokasi, satu riwayat yang{' '}
             <span className="text-blue-500">transparan.</span>

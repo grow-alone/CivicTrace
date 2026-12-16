@@ -9,8 +9,8 @@ export function CitizenHeroBanner({
   onCtaClick,
 }) {
   return (
-    <section className="relative flex h-[214px] w-full items-center overflow-hidden rounded-[20px] border border-[#DCE6F3] bg-[#EFF5FC] shadow-[0_2px_14px_rgba(11,27,49,0.05)] sm:h-[224px] lg:h-[234px]">
-      {/* Wide Kota Banjar Welcome Arch photo spanning across the banner */}
+    <section className="relative flex min-h-[168px] w-full items-center overflow-hidden rounded-[20px] border border-[#DCE6F3] bg-[#EFF5FC] shadow-[0_2px_14px_rgba(11,27,49,0.05)] sm:h-[224px] lg:h-[234px]">
+      {/* Wide 4K Kota Banjar Welcome Arch photo spanning across the banner */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -63,7 +63,7 @@ export function CitizenHeroBanner({
           }}
         />
 
-        {/* Subtle diagonal light sheen across mid-banner matching reference */}
+        {/* Subtle diagonal light sheen across mid-banner */}
         <div
           className="absolute inset-y-0 left-[42%] hidden w-[20%] -skew-x-[25deg] md:block"
           style={{
@@ -82,13 +82,13 @@ export function CitizenHeroBanner({
         />
       </div>
 
-      {/* Left Foreground Content — clean hierarchy with zero eyebrow pill badges */}
-      <div className="relative z-10 flex w-full max-w-[580px] flex-col items-start justify-center px-5 py-5 sm:px-8">
-        <h1 className="text-[24px] font-extrabold leading-[1.15] tracking-[-0.025em] text-[#0B1B31] sm:text-[32px]">
+      {/* Left Foreground Content — identical locked vertical rhythm across all 3 citizen pages */}
+      <div className="relative z-10 flex w-full max-w-[540px] flex-col items-start justify-center px-4 py-4 sm:px-8 sm:py-5">
+        <h1 className="text-[20px] font-extrabold leading-[1.18] tracking-[-0.025em] text-[#0B1B31] sm:text-[29px] lg:text-[31px]">
           {title}
         </h1>
 
-        <p className="mt-2 line-clamp-2 max-w-[490px] text-xs font-medium leading-[1.55] text-[#475569] sm:text-[14px]">
+        <p className="mt-1.5 line-clamp-2 max-w-[460px] text-[12px] font-medium leading-[1.55] text-[#475569] sm:mt-2 sm:text-[14px]">
           {subtitle}
         </p>
 
@@ -96,7 +96,7 @@ export function CitizenHeroBanner({
           <button
             type="button"
             onClick={onCtaClick}
-            className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#0E2F5A] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(14,47,90,0.2)] transition-colors hover:bg-[#092140] sm:text-[13px]"
+            className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#0E2F5A] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(14,47,90,0.2)] transition-colors hover:bg-[#092140] sm:mt-5 sm:px-5 sm:py-2.5 sm:text-[13px]"
           >
             {CtaIcon && <CtaIcon className="h-4 w-4 shrink-0" strokeWidth={2} />}
             <span>{ctaLabel}</span>

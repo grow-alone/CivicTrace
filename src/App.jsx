@@ -1,25 +1,30 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ClipboardList, MapPin, Plus, Send } from 'lucide-react';
+import { FileText, History, LayoutDashboard, Plus, Send, Settings, ShieldCheck } from 'lucide-react';
 import { useCivic } from './context/CivicContext';
 import { LandingPage } from './components/landing/LandingPage';
 import { LoginPage } from './components/auth/LoginPage';
 import { DashboardLayout } from './components/dashboard/DashboardLayout';
-import { AdminOverviewView } from './components/dashboard/AdminOverviewView';
-import { AdminReportsView } from './components/dashboard/AdminReportsView';
-import { InfrastructureMapView } from './components/dashboard/InfrastructureMapView';
-import { InfrastructureDetailView } from './components/dashboard/InfrastructureDetailView';
-import { SettingsView } from './components/dashboard/SettingsView';
 import { CitizenHeroBanner } from './components/dashboard/CitizenHeroBanner';
 import { CitizenReportFormView } from './components/dashboard/CitizenReportFormView';
 import { CitizenMyReportsView } from './components/dashboard/CitizenMyReportsView';
 import { CitizenProofView } from './components/dashboard/CitizenProofView';
+import { InfrastructureDetailView } from './components/dashboard/InfrastructureDetailView';
 import { LoginRequiredGate } from './components/dashboard/LoginRequiredGate';
+import { AdminLayout } from './components/admin/AdminLayout';
+import { AdminDashboardView } from './components/admin/AdminDashboardView';
+import { AdminReportsView } from './components/admin/AdminReportsView';
+import { AdminVerificationView } from './components/admin/AdminVerificationView';
+import { AdminInfrastructureView } from './components/admin/AdminInfrastructureView';
+import { AdminHandlingView } from './components/admin/AdminHandlingView';
+import { AdminHistoryView } from './components/admin/AdminHistoryView';
+import { AdminUsersView } from './components/admin/AdminUsersView';
+import { AdminSettingsView } from './components/admin/AdminSettingsView';
 
-const BANNER_TABS = new Set(['report-form', 'my-reports', 'proof', 'reports', 'map', 'overview']);
+const CITIZEN_BANNER_TABS = new Set(['report-form', 'citizen-reports', 'my-reports', 'proof']);
 
 export default function App() {
-  const { activeView, activeTab, accessMode, setActiveTab, navigateToLogin } = useCivic();
+  const { activeView, activeTab, isAdmin, accessMode, setActiveTab, navigateToLogin } = useCivic();
   const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
@@ -33,54 +38,13 @@ export default function App() {
   const animateMotion = shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 };
   const exitMotion = shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 };
 
-  const isGuestGated = accessMode === 'guest' && activeTab !== 'proof';
-  const showSharedBanner = !isGuestGated && BANNER_TABS.has(activeTab);
+  const normalizedCitizenTab =
+    activeTab === 'citizen-reports' || activeTab === 'documentation' ? 'report-form' : activeTab;
+  const isGuestGated = accessMode === 'guest' && normalizedCitizenTab !== 'proof' && normalizedCitizenTab !== 'detail';
+  const showSharedCitizenBanner = !isGuestGated && CITIZEN_BANNER_TABS.has(normalizedCitizenTab);
 
-  const getBannerProps = () => {
-    // Admin Mode banners (exact same width, height & wide Kota Banjar arch as Citizen Mode)
-    if (accessMode === 'admin') {
-      if (activeTab === 'map') {
-        return {
-          title: 'Peta Infrastruktur Kota Banjar',
-          subtitle:
-            'Pantau sebaran titik kerusakan dan progres penanganan di seluruh kecamatan Kota Banjar.',
-          ctaLabel: 'Kelola Laporan',
-          ctaIcon: ClipboardList,
-          onCtaClick: () => setActiveTab('reports'),
-        };
-      }
-      if (activeTab === 'proof') {
-        return {
-          title: 'Bukti Penanganan Selesai',
-          subtitle:
-            'Dokumentasi sebelum dan sesudah perbaikan yang telah diselesaikan dan dipublikasikan untuk warga.',
-          ctaLabel: 'Kelola Laporan',
-          ctaIcon: ClipboardList,
-          onCtaClick: () => setActiveTab('reports'),
-        };
-      }
-      if (activeTab === 'overview') {
-        return {
-          title: 'Ringkasan & Statistik',
-          subtitle:
-            'Ikhtisar laporan warga, sebaran kerusakan per kecamatan, dan titik berulang prioritas di Kota Banjar.',
-          ctaLabel: 'Kelola Laporan',
-          ctaIcon: ClipboardList,
-          onCtaClick: () => setActiveTab('reports'),
-        };
-      }
-      return {
-        title: 'Kelola Laporan Warga',
-        subtitle:
-          'Verifikasi laporan masuk, tambahkan laporan tindak lanjut petugas, atau hapus laporan tidak valid dengan alasan jelas.',
-        ctaLabel: 'Lihat Peta Infrastruktur',
-        ctaIcon: MapPin,
-        onCtaClick: () => setActiveTab('map'),
-      };
-    }
-
-    // Citizen Mode banners
-    if (activeTab === 'my-reports') {
+  const getCitizenBannerProps = () => {
+    if (normalizedCitizenTab === 'my-reports') {
       return {
         title: 'Status Laporan Saya',
         subtitle:
@@ -90,7 +54,7 @@ export default function App() {
         onCtaClick: () => setActiveTab('report-form'),
       };
     }
-    if (activeTab === 'proof') {
+    if (normalizedCitizenTab === 'proof') {
       return {
         title: 'Bukti Penanganan',
         subtitle:
@@ -117,29 +81,125 @@ export default function App() {
     };
   };
 
-  const renderActiveTab = () => {
+  const renderCitizenTab = () => {
     if (isGuestGated) {
-      return <LoginRequiredGate feature={activeTab === 'my-reports' ? 'my-reports' : 'report'} />;
+      return (
+        <LoginRequiredGate
+          feature={normalizedCitizenTab === 'my-reports' ? 'my-reports' : 'report'}
+        />
+      );
     }
-    switch (activeTab) {
+    switch (normalizedCitizenTab) {
       case 'report-form':
         return <CitizenReportFormView />;
       case 'my-reports':
         return <CitizenMyReportsView />;
       case 'proof':
         return <CitizenProofView />;
-      case 'reports':
-        return <AdminReportsView />;
-      case 'overview':
-        return <AdminOverviewView />;
-      case 'map':
-        return <InfrastructureMapView />;
       case 'detail':
         return <InfrastructureDetailView />;
-      case 'settings':
-        return <SettingsView />;
       default:
-        return accessMode === 'admin' ? <AdminReportsView /> : <CitizenReportFormView />;
+        return accessMode === 'guest' ? <CitizenProofView /> : <CitizenReportFormView />;
+    }
+  };
+
+  const getAdminBannerProps = () => {
+    switch (activeTab) {
+      case 'admin-reports':
+        return {
+          title: 'Manajemen Aduan',
+          subtitle:
+            'Tinjau seluruh aduan kerusakan jalan dan infrastruktur masyarakat lengkap dengan foto dan filter status.',
+          ctaLabel: 'Buka Verifikasi',
+          ctaIcon: ShieldCheck,
+          onCtaClick: () => setActiveTab('admin-verification'),
+        };
+      case 'admin-infrastructure':
+        return {
+          title: 'Data Infrastruktur',
+          subtitle:
+            'Perbarui kondisi jalan, tambah atau sunting titik infrastruktur Kota Banjar, dan atur kategori kerusakan.',
+          ctaLabel: 'Lihat Aduan Masuk',
+          ctaIcon: FileText,
+          onCtaClick: () => setActiveTab('admin-reports'),
+        };
+      case 'admin-verification':
+        return {
+          title: 'Verifikasi Laporan',
+          subtitle:
+            'Periksa kebenaran bukti kerusakan dan lokasi laporan warga sebelum diteruskan ke tim penanganan.',
+          ctaLabel: 'Lihat Semua Aduan',
+          ctaIcon: FileText,
+          onCtaClick: () => setActiveTab('admin-reports'),
+        };
+      case 'admin-handling':
+        return {
+          title: 'Penanganan & Penyelesaian',
+          subtitle:
+            'Perbarui progres pekerjaan lapangan, unggah foto dokumentasi hasil perbaikan, dan catat penyelesaian.',
+          ctaLabel: 'Lihat Riwayat',
+          ctaIcon: History,
+          onCtaClick: () => setActiveTab('admin-history'),
+        };
+      case 'admin-history':
+        return {
+          title: 'Riwayat Penyelesaian',
+          subtitle:
+            'Telusuri arsip laporan yang sudah ditangani lengkap dengan riwayat status dan dokumentasi perbaikan.',
+          ctaLabel: 'Kembali ke Dashboard',
+          ctaIcon: LayoutDashboard,
+          onCtaClick: () => setActiveTab('admin-dashboard'),
+        };
+      case 'admin-users':
+        return {
+          title: 'Manajemen Pengguna',
+          subtitle:
+            'Kelola seluruh akun terdaftar, atur hak akses Administrator maupun Masyarakat, dan pantau aktivitasnya.',
+          ctaLabel: 'Pengaturan Akun',
+          ctaIcon: Settings,
+          onCtaClick: () => setActiveTab('admin-settings'),
+        };
+      case 'admin-settings':
+        return {
+          title: 'Pengaturan Administrator',
+          subtitle:
+            'Perbarui profil administrator, ubah password akun, dan kelola sesi akses panel pengelola.',
+          ctaLabel: 'Kembali ke Dashboard',
+          ctaIcon: LayoutDashboard,
+          onCtaClick: () => setActiveTab('admin-dashboard'),
+        };
+      case 'admin-dashboard':
+      default:
+        return {
+          title: 'Dashboard Administrator',
+          subtitle:
+            'Pantau aktivitas laporan masyarakat, verifikasi, dan penyelesaian infrastruktur di wilayah Kota Banjar.',
+          ctaLabel: 'Verifikasi Laporan',
+          ctaIcon: ShieldCheck,
+          onCtaClick: () => setActiveTab('admin-verification'),
+        };
+    }
+  };
+
+  const renderAdminTab = () => {
+    switch (activeTab) {
+      case 'admin-reports':
+        return <AdminReportsView />;
+      case 'admin-infrastructure':
+        return <AdminInfrastructureView />;
+      case 'admin-verification':
+        return <AdminVerificationView />;
+      case 'admin-handling':
+        return <AdminHandlingView />;
+      case 'admin-history':
+        return <AdminHistoryView />;
+      case 'admin-users':
+        return <AdminUsersView />;
+      case 'admin-settings':
+        return <AdminSettingsView />;
+      case 'admin-dashboard':
+      default:
+        return <AdminDashboardView />;
     }
   };
 
@@ -165,6 +225,34 @@ export default function App() {
         >
           <LoginPage />
         </motion.div>
+      ) : activeView === 'admin' && isAdmin ? (
+        <motion.div
+          key="view-admin"
+          initial={initialMotion}
+          animate={animateMotion}
+          exit={exitMotion}
+          transition={transition}
+        >
+          <AdminLayout>
+            <div className="w-full space-y-5">
+              {/* Persistent identical 4K Kota Banjar hero banner across all administrator tabs */}
+              <CitizenHeroBanner {...getAdminBannerProps()} />
+
+              {/* Only the content below transitions smoothly */}
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={`admin-${activeTab}`}
+                  initial={initialMotion}
+                  animate={animateMotion}
+                  exit={exitMotion}
+                  transition={transition}
+                >
+                  {renderAdminTab()}
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </AdminLayout>
+        </motion.div>
       ) : (
         <motion.div
           key="view-app"
@@ -174,34 +262,34 @@ export default function App() {
           transition={transition}
         >
           <DashboardLayout>
-            {showSharedBanner ? (
+            {showSharedCitizenBanner ? (
               <div className="w-full space-y-5">
-                {/* Persistent identical top banner across both Citizen & Admin tabs */}
-                <CitizenHeroBanner {...getBannerProps()} />
+                {/* Persistent identical 4K Kota Banjar hero banner across all citizen tabs */}
+                <CitizenHeroBanner {...getCitizenBannerProps()} />
 
-                {/* Smooth content-only transition below the locked top banner */}
+                {/* Only the content below transitions smoothly */}
                 <AnimatePresence mode="wait">
                   <motion.div
-                    key={`tab-${accessMode}-${activeTab}`}
+                    key={`tab-${normalizedCitizenTab}`}
                     initial={initialMotion}
                     animate={animateMotion}
                     exit={exitMotion}
                     transition={transition}
                   >
-                    {renderActiveTab()}
+                    {renderCitizenTab()}
                   </motion.div>
                 </AnimatePresence>
               </div>
             ) : (
               <AnimatePresence mode="wait">
                 <motion.div
-                  key={`tab-${accessMode}-${activeTab}`}
+                  key={`tab-${normalizedCitizenTab}`}
                   initial={initialMotion}
                   animate={animateMotion}
                   exit={exitMotion}
                   transition={transition}
                 >
-                  {renderActiveTab()}
+                  {renderCitizenTab()}
                 </motion.div>
               </AnimatePresence>
             )}
